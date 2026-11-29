@@ -92,6 +92,22 @@ export interface StudioHandlers {
   onStatus(): void;
   /** Program picture + mix-minus audio for a guest identified by clientId */
   returnFeed(clientId: string): MediaStream;
+  /** Program picture + full master audio for an output page (OBS virtual camera, another screen) */
+  programFeed(): MediaStream;
+}
+
+/** keep the Program feed sharp: allow a high bitrate and drop frames rather than resolution */
+async function boost(call: MediaConnection, kbps: number): Promise<void> {
+  const pc = call.peerConnection;
+  for (let i = 0; i < 20 && pc.connectionState !== 'connected'; i++) await new Promise((r) => setTimeout(r, 250));
+  for (const sender of pc.getSenders()) {
+    if (sender.track?.kind !== 'video') continue;
+    const p = sender.getParameters();
+    if (!p.encodings?.length) p.encodings = [{}];
+    p.encodings[0].maxBitrate = kbps * 1000;
+    p.degradationPreference = 'maintain-resolution';
+    await sender.setParameters(p).catch(() => undefined);
+  }
 }
 
 const ID_KEY = 'webmix-lite.studio-id';
@@ -103,6 +119,8 @@ export class Studio {
   private conns = new Map<string, DataConnection>();
   private calls = new Map<string, MediaConnection>();
   private tallies = new Map<string, Tally>();
+  /** output pages receiving Program, by their PeerJS id */
+  private outputs = new Map<string, MediaConnection>();
   sig: Signal | null;
 
   constructor(private h: StudioHandlers, sig: Signal | null) {
@@ -155,6 +173,7 @@ export class Studio {
       }
     });
     peer.on('connection', (conn) => {
+      if ((conn.metadata as { kind?: string } | undefined)?.kind === 'output') return this.onOutput(peer, conn);
       this.conns.set(conn.peer, conn);
       conn.on('open', () => {
         const t = this.tallies.get(conn.peer);
@@ -163,6 +182,39 @@ export class Studio {
       conn.on('close', () => this.conns.delete(conn.peer));
     });
     peer.on('call', (call) => this.onCall(call));
+  }
+
+  /** an output page asked for Program: call it back with the picture and the master audio */
+  private onOutput(peer: PeerT, conn: DataConnection): void {
+    const send = () => {
+      this.outputs.get(conn.peer)?.close();
+      const call = peer.call(conn.peer, this.h.programFeed(), { metadata: { kind: 'program' } });
+      this.outputs.set(conn.peer, call);
+      void boost(call, 12_000);
+      call.on('close', () => {
+        if (this.outputs.get(conn.peer) === call) this.outputs.delete(conn.peer);
+        this.h.onStatus();
+      });
+      this.h.onStatus();
+    };
+    conn.on('open', send);
+    conn.on('close', () => {
+      this.outputs.get(conn.peer)?.close();
+      this.outputs.delete(conn.peer);
+      this.h.onStatus();
+    });
+  }
+
+  get outputCount(): number {
+    return this.outputs.size;
+  }
+
+  /** the page OBS (or any screen) opens to receive Program */
+  outputLink(): string {
+    const u = new URL('out.html', publicBase());
+    u.searchParams.set('call', this.id);
+    if (this.sig) u.searchParams.set('sig', b64url(JSON.stringify(this.sig)));
+    return u.toString();
   }
 
   private onCall(call: MediaConnection): void {

@@ -11,7 +11,7 @@ import { getFiles, pruneFiles, putFiles, type StoredFile } from './filestore';
 import { isNative, onBack, saveNative } from './native';
 import {
   attachElementAudio, attachStreamAudio, bar, canPickOutput, dropMixMinus, ensureAudio, limiterReduction, loudness, masterMeter, meter,
-  mixMinus, outputDevices, releaseStrip, resetLoudness, setOutputDevice, updateAudio,
+  mixMinus, outputDevices, recordAudioTracks, releaseStrip, resetLoudness, setOutputDevice, updateAudio,
 } from './audio';
 import qrcode from 'qrcode-generator';
 import { createLivePanel } from './livepanel';
@@ -1303,6 +1303,7 @@ function renderInspector(): void {
         <div class="wm-field"><span>จอเอาต์พุต</span><div class="wm-row">
           ${isNative ? '' : `<button type="button" class="wm-btn" data-act="out-window" aria-pressed="${outputOpen()}">${icon('screen')}หน้าต่าง Program</button>
           <button type="button" class="wm-btn" data-act="multiview" aria-pressed="${multiviewOpen()}">${icon('grid')}Multiview</button>`}
+          <button type="button" class="wm-btn" data-act="vcam">${icon('camera')}กล้องเสมือน</button>
           <button type="button" class="wm-btn" data-act="fullscreen">${icon('expand')}เต็มจอ</button>
           <button type="button" class="wm-btn" data-act="snapshot">${icon('camera')}ภาพนิ่ง</button>
         </div></div>
@@ -1668,7 +1669,11 @@ async function refreshStudioSignal(): Promise<void> {
 function ensureStudio(): Studio {
   if (studio) return studio;
   studio = new Studio({
-    onStatus: () => renderRemoteDialog(),
+    onStatus: () => {
+      renderRemoteDialog();
+      renderVcamDialog();
+    },
+    programFeed: () => new MediaStream([...pgmCtx.canvas.captureStream(scene.fps).getVideoTracks(), ...recordAudioTracks()]),
     returnFeed: (clientId) => {
       const video = pgmCtx.canvas.captureStream(30).getVideoTracks();
       const id = scene.sources.find((x) => x.kind === 'remote' && x.deviceId === clientId)?.id ?? `guest:${clientId}`;
@@ -1738,6 +1743,51 @@ function openRemote(kind: RemoteKind, name = ''): void {
   remoteName = name;
   ensureStudio();
   renderRemoteDialog(true);
+}
+
+/* ---------- Program as a virtual camera (via an OBS Browser Source) ---------- */
+
+function openVcam(): void {
+  ensureStudio();
+  renderVcamDialog(true);
+}
+
+function renderVcamDialog(force = false): void {
+  const box = document.getElementById('vcam');
+  if (!force && !box) return;
+  const st = studio;
+  const link = st?.status === 'ready' ? st.outputLink() : '';
+  const n = st?.outputCount ?? 0;
+  const status = !st || st.status === 'connecting' ? 'กำลังเตรียมสตูดิโอ…'
+    : st.status !== 'ready' ? 'เชื่อมต่อเซิร์ฟเวอร์จับคู่ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'
+      : n ? `ส่ง Program ให้ ${n} ปลายทางอยู่` : 'ยังไม่มีปลายทางเชื่อมต่อ';
+  const [w, h] = OUTPUT_SIZE[scene.resolution];
+  if (box && !force) {
+    (box.querySelector('#vcam-link') as HTMLInputElement).value = link;
+    (box.querySelector('#vcam-copy') as HTMLButtonElement).disabled = !link;
+    const el = box.querySelector('#vcam-status')!;
+    el.textContent = status;
+    el.className = `wm-chip ${n ? 'wm-chip--ok' : ''}`;
+    return;
+  }
+  const d = openDialog('กล้องเสมือน (Virtual camera)', `<div class="remote" id="vcam">
+      <p class="body">ใช้ภาพและเสียง Program เป็นกล้องใน Zoom, Google Meet, Teams, LINE หรือโปรแกรมอื่น ผ่านกล้องเสมือนของ OBS (ฟรี)</p>
+      <span class="wm-chip ${n ? 'wm-chip--ok' : ''}" id="vcam-status">${status}</span>
+      <div class="key-row"><input class="wm-input" id="vcam-link" readonly value="${esc(link)}" aria-label="ลิงก์ Program Output">
+        <button type="button" class="wm-btn" id="vcam-copy" ${link ? '' : 'disabled'}>คัดลอก</button></div>
+      <ol class="steps">
+        <li>ติดตั้ง <b>OBS Studio</b> (obsproject.com) บนคอมพิวเตอร์ที่ประชุม</li>
+        <li>ใน OBS: Sources → + → <b>Browser</b> วางลิงก์ด้านบน ตั้ง Width ${w}, Height ${h} และติ๊ก "Control audio via OBS"</li>
+        <li>กด <b>Start Virtual Camera</b> ที่มุมขวาล่างของ OBS</li>
+        <li>ในโปรแกรมประชุม เลือกกล้อง <b>OBS Virtual Camera</b> (เสียง: ใช้ Monitor ของ OBS หรือเลือกไมค์ตามปกติ)</li>
+      </ol>
+      <p class="wm-note">เปิดหน้า WebMix นี้ค้างไว้ระหว่างใช้งาน ถ้ารีเฟรช OBS จะต่อกลับเอง · ลิงก์เดียวกันเปิดในเบราว์เซอร์บนจอ / ทีวีอีกเครื่องเพื่อดู Program ได้ (ใส่ &audio=0 ท้ายลิงก์ถ้าไม่ต้องการเสียง)</p>
+      <p class="wm-note">ภาพส่งผ่าน WebRTC จึงช้ากว่าจอ PGM เล็กน้อย (ราว 0.2–0.5 วินาที) ถ้าคอมพิวเตอร์ที่ใช้ OBS อยู่คนละเครือข่ายแล้วต่อไม่ติด ให้ตั้ง Stream Gateway (มี TURN) ในหน้าไลฟ์</p>
+    </div>`, '<button class="wm-btn wm-btn--primary" value="close">เสร็จ</button>');
+  d.querySelector('#vcam-copy')?.addEventListener('click', () => {
+    const v = (d.querySelector('#vcam-link') as HTMLInputElement).value;
+    void navigator.clipboard?.writeText(v).then(() => toast('คัดลอกลิงก์แล้ว'), () => toast('คัดลอกไม่ได้ กดค้างที่ลิงก์เพื่อคัดลอกเอง'));
+  });
 }
 
 function remoteState(): { link: string; qr: string; status: string; error: boolean } {
@@ -2215,6 +2265,7 @@ const actions: Record<string, (el: HTMLElement, e: MouseEvent) => void> = {
     if (!openMultiview()) toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ อนุญาตป๊อปอัปสำหรับเว็บนี้แล้วลองอีกครั้ง');
     renderInspector();
   },
+  vcam: openVcam,
   fullscreen: () => void $('#mon-pgm').requestFullscreen?.().catch(() => toast('เบราว์เซอร์นี้เปิดเต็มจอไม่ได้')),
   snapshot: () => {
     pgmCtx.canvas.toBlob((blob) => {
