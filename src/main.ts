@@ -8,6 +8,7 @@ import {
 } from './scene';
 import { fetchRows, REFRESH_MS } from './data';
 import { getFiles, pruneFiles, putFiles, type StoredFile } from './filestore';
+import { isNative, onBack, saveNative } from './native';
 import {
   attachElementAudio, attachStreamAudio, bar, canPickOutput, dropMixMinus, ensureAudio, limiterReduction, loudness, masterMeter, meter,
   mixMinus, outputDevices, releaseStrip, resetLoudness, setOutputDevice, updateAudio,
@@ -1300,8 +1301,8 @@ function renderInspector(): void {
         ${segField('g:fps', 'เฟรมเรต', [['30', '30 fps'], ['60', '60 fps']], String(scene.fps), true)}
         ${switchRow('ftb', 'จอดำ (FTB)', !!ftb.target)}
         <div class="wm-field"><span>จอเอาต์พุต</span><div class="wm-row">
-          <button type="button" class="wm-btn" data-act="out-window" aria-pressed="${outputOpen()}">${icon('screen')}หน้าต่าง Program</button>
-          <button type="button" class="wm-btn" data-act="multiview" aria-pressed="${multiviewOpen()}">${icon('grid')}Multiview</button>
+          ${isNative ? '' : `<button type="button" class="wm-btn" data-act="out-window" aria-pressed="${outputOpen()}">${icon('screen')}หน้าต่าง Program</button>
+          <button type="button" class="wm-btn" data-act="multiview" aria-pressed="${multiviewOpen()}">${icon('grid')}Multiview</button>`}
           <button type="button" class="wm-btn" data-act="fullscreen">${icon('expand')}เต็มจอ</button>
           <button type="button" class="wm-btn" data-act="snapshot">${icon('camera')}ภาพนิ่ง</button>
         </div></div>
@@ -1825,7 +1826,17 @@ function openSettings(): void {
 
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
 
-function download(blob: Blob, name: string): void {
+/** hand a finished file to the person: a download in the browser, Documents/WebMix in the Android app */
+async function download(blob: Blob, name: string, what: string): Promise<void> {
+  if (isNative) {
+    try {
+      const where = await saveNative(blob, name);
+      toast(`บันทึก${what}ไว้ที่ ${where} แล้ว (${(blob.size / 1e6).toFixed(1)} MB)`);
+    } catch {
+      toast(`บันทึก${what}ลงเครื่องไม่ได้ ตรวจพื้นที่ว่างแล้วลองอีกครั้ง`);
+    }
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -1833,6 +1844,7 @@ function download(blob: Blob, name: string): void {
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  toast(`บันทึก${what} ${name} แล้ว (${(blob.size / 1e6).toFixed(1)} MB)`);
 }
 
 async function toggleRecord(): Promise<void> {
@@ -1843,8 +1855,7 @@ async function toggleRecord(): Promise<void> {
     const blob = await rec.stop();
     const ext = rec.mime.includes('mp4') ? 'mp4' : 'webm';
     const name = `webmix-${stamp()}.${ext}`;
-    download(blob, name);
-    toast(`บันทึกไฟล์ ${name} แล้ว (${(blob.size / 1e6).toFixed(1)} MB)`);
+    await download(blob, name, 'ไฟล์');
     return;
   }
   if (typeof MediaRecorder === 'undefined') return toast('เบราว์เซอร์นี้บันทึกวิดีโอไม่ได้ ลองใช้ Chrome หรือ Edge');
@@ -2208,8 +2219,7 @@ const actions: Record<string, (el: HTMLElement, e: MouseEvent) => void> = {
   snapshot: () => {
     pgmCtx.canvas.toBlob((blob) => {
       if (!blob) return toast('ถ่ายภาพนิ่งไม่ได้ ลองอีกครั้ง');
-      download(blob, `webmix-${stamp()}.png`);
-      toast('บันทึกภาพนิ่งแล้ว');
+      void download(blob, `webmix-${stamp()}.png`, 'ภาพนิ่ง');
     }, 'image/png');
   },
   'reset-props': () => {
@@ -2483,6 +2493,21 @@ void pruneFiles(new Set(scene.sources.map((s) => s.id)));
 // restored clips build their audio before any click; wake the audio engine on the first one
 document.addEventListener('pointerdown', () => ensureAudio(), { once: true, capture: true });
 if (scene.sources.some((s) => s.kind === 'remote')) ensureStudio();
+void onBack(() => {
+  if (dlg().open) {
+    dlg().close();
+    return true;
+  }
+  if (menuFor) {
+    closeCardMenu();
+    return true;
+  }
+  if (ui.galleryOpen || ui.inspOpen) {
+    closeSheets();
+    return true;
+  }
+  return false;
+});
 window.addEventListener('beforeunload', (e) => {
   if (livePanel.live || ui.recorder) e.preventDefault();
 });

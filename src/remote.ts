@@ -4,6 +4,7 @@
 // Without a Stream Gateway this uses the public PeerJS broker (works on most Wi-Fi; mobile data
 // behind strict NAT needs the TURN server that a gateway provides).
 import type { DataConnection, MediaConnection, Peer as PeerT, PeerOptions } from 'peerjs';
+import { publicBase } from './native';
 
 export type RemoteKind = 'phone' | 'guest';
 export type Tally = 'pgm' | 'pvw' | 'off';
@@ -191,7 +192,8 @@ export class Studio {
   }
 
   link(kind: RemoteKind, name = ''): string {
-    const u = new URL('cam.html', document.baseURI);
+    // the Android app has no public address: phones and guests use the web version's page
+    const u = new URL('cam.html', publicBase());
     u.searchParams.set('call', this.id);
     if (kind === 'guest') {
       u.searchParams.set('guest', '1');

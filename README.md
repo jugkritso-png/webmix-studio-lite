@@ -90,6 +90,22 @@
 
 เบราว์เซอร์ที่แนะนำ: Chrome หรือ Edge รุ่นล่าสุด (กล้องและแชร์หน้าจอต้องเปิดผ่าน https หรือ localhost)
 
+## แอป Android (APK)
+
+ดาวน์โหลดรุ่นล่าสุด: **https://github.com/jugkritso-png/webmix-studio-lite/releases/download/android/webmix-studio-lite.apk**
+
+1. เปิดลิงก์บนมือถือ Android (7.0 ขึ้นไป) แล้วแตะไฟล์ที่ดาวน์โหลดเพื่อติดตั้ง ถ้าถูกถาม ให้อนุญาต "ติดตั้งแอปที่ไม่รู้จัก" สำหรับเบราว์เซอร์นั้น
+2. เปิดแอป WebMix Lite แล้วอนุญาตกล้องและไมโครโฟนเมื่อเพิ่มแหล่งภาพ
+
+แอปใช้ตัวเดียวกับหน้าเว็บ ต่างกันที่:
+- ไฟล์บันทึกและภาพนิ่งเก็บไว้ที่ **Documents/WebMix** ในเครื่อง
+- ปุ่มย้อนกลับของ Android ปิดหน้าต่าง / แผ่นที่เปิดอยู่ก่อน แล้วจึงพับแอปไว้ (ไม่ปิดแอประหว่างไลฟ์)
+- ลิงก์ / QR ของกล้องมือถือและแขกชี้ไปที่หน้าเว็บ (GitHub Pages) ฝั่งผู้ส่งจึงไม่ต้องติดตั้งแอป
+- ไม่มีหน้าต่าง Program / Multiview แยก และแชร์หน้าจอไม่ได้ (Android WebView ไม่รองรับ)
+
+APK สร้างใหม่อัตโนมัติทุกครั้งที่ push เข้า `main` (`.github/workflows/android.yml`) ลิงก์ดาวน์โหลดเดิมจะได้ไฟล์ล่าสุดเสมอ
+ตอนนี้เซ็นด้วยคีย์ debug ของเครื่อง build จึงต้องถอนแอปเดิมก่อนติดตั้งรุ่นใหม่ ถ้าต้องการอัปเดตทับได้ ให้สร้างคีย์ (`keytool -genkeypair -v -keystore webmix.jks -alias webmix -keyalg RSA -keysize 2048 -validity 10000`) แล้วตั้ง Repository secrets `ANDROID_KEYSTORE_BASE64` (ผลของ `base64 -w0 webmix.jks`) และ `ANDROID_KEYSTORE_PASSWORD` — คีย์ไม่ถูกเก็บใน repo
+
 ## พัฒนา
 
 ```bash
@@ -99,6 +115,7 @@ npm run build          # ตรวจ TypeScript แล้ว build ไปที
 npm run check:tokens   # ห้ามมีค่าสีดิบใน src/
 npx playwright install chromium   # ครั้งแรกเท่านั้น
 npm test               # เทสต์ Playwright (เดสก์ท็อป + มือถือ, ใช้กล้องปลอม)
+npm run build && npx cap sync android && (cd android && ./gradlew assembleDebug)   # APK (ต้องมี Android SDK + JDK 21)
 ```
 
 โครงสร้าง
