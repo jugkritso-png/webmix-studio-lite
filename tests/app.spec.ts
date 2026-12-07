@@ -1,15 +1,6 @@
 import { expect, test, type Page } from './fixtures';
 import { statSync } from 'node:fs';
-
-const pgmName = (page: Page) => page.getByTestId('pgm-name');
-const pvwName = (page: Page) => page.getByTestId('pvw-name');
-const cards = (page: Page) => page.locator('#strip .wm-card');
-
-async function addTile(page: Page, cat: string, tile: string) {
-  const rail = page.locator(`#rail [data-cat="${cat}"]`);
-  if ((await rail.getAttribute('aria-current')) !== 'true' || !(await page.locator(`[data-tile="${tile}"]`).isVisible())) await rail.click();
-  await page.locator(`[data-tile="${tile}"]`).click();
-}
+import { addTile, cards, pgmName, pvwName } from './helpers';
 
 /** Average RGB of the PGM canvas centre. */
 const pgmPixel = (page: Page) => page.evaluate(() => {
@@ -35,8 +26,13 @@ test.describe('desktop', () => {
 
   test('adds sources and switches with CUT and AUTO', async ({ page }) => {
     await page.goto('/');
+    // a new source waits on PVW: nothing reaches Program until the operator takes it
     await addTile(page, 'source', 'cam');
     await expect(cards(page)).toHaveCount(1);
+    await expect(pvwName(page)).toHaveText('กล้อง 1');
+    await expect(pgmName(page)).not.toHaveText('กล้อง 1');
+    await expect(page.locator('.wm-toast')).toContainText('กล้อง 1 รอที่ PVW');
+    await page.keyboard.press('Space');
     await expect(pgmName(page)).toHaveText('กล้อง 1');
 
     await addTile(page, 'source', 'color');
@@ -100,7 +96,7 @@ test.describe('desktop', () => {
 
   test('double-tap on a card cuts it to program', async ({ page }) => {
     await page.goto('/');
-    await addTile(page, 'source', 'color');
+    await addTile(page, 'source', 'color', 'pgm');
     await addTile(page, 'source', 'color');
     await expect(pgmName(page)).toHaveText('พื้นสี 1');
     await cards(page).nth(1).dblclick();
@@ -109,7 +105,7 @@ test.describe('desktop', () => {
 
   test('delete shows an undo toast and undo restores the source', async ({ page }) => {
     await page.goto('/');
-    await addTile(page, 'source', 'cam');
+    await addTile(page, 'source', 'cam', 'pgm');
     await addTile(page, 'text', 't-l3');
     await expect(cards(page)).toHaveCount(2);
 
@@ -166,7 +162,7 @@ test.describe('desktop', () => {
   test('saves the scene to localStorage and restores it', async ({ page }) => {
     await page.goto('/');
     await addTile(page, 'text', 't-l3');
-    await addTile(page, 'source', 'color');
+    await addTile(page, 'source', 'color', 'pgm');
     await page.waitForTimeout(500);
     await page.reload();
     await expect(cards(page)).toHaveCount(2);

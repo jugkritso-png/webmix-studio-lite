@@ -19,7 +19,7 @@ async function openLivePanel(page: Page) {
 
 test('streams Program to several destinations through the gateway', async ({ page }) => {
   await page.goto('/');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await openLivePanel(page);
   const first = dlg(page).locator('.dest').first();
   await first.locator('[data-f="key"]').fill('abc-123');
@@ -91,7 +91,7 @@ test('checks a stream key without going live, and explains bad settings', async 
 
 test('phone camera joins by QR link and gets tally', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await page.locator('[data-tile="phone"]').click();
   const link = dlg(page).locator('#remote-link');
   await expect(link).toHaveValue(/cam\.html\?call=webmix-lite-/, { timeout: 15000 });
@@ -121,7 +121,7 @@ test('phone camera joins by QR link and gets tally', async ({ page, openPage }) 
 
 test('remote guest hears and sees the programme back', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await page.locator('[data-tile="guest"]').click();
   await dlg(page).locator('#guest-name').fill('คุณสมชาย');
   await dlg(page).locator('#guest-name').press('Tab');
@@ -147,7 +147,7 @@ test('remote guest hears and sees the programme back', async ({ page, openPage }
 
 test('Program goes out to an output page for an OBS virtual camera', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await page.locator('#insp [data-act="deselect"]').click();
   await page.locator('#insp [data-act="vcam"]').click();
   const link = page.locator('#vcam-link');

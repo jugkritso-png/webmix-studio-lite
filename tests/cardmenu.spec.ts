@@ -9,7 +9,7 @@ test.describe('desktop', () => {
 
   test('right click a card to put it on an overlay channel', async ({ page }) => {
     await page.goto('/');
-    await addTile(page, 'source', 'bars');
+    await addTile(page, 'source', 'bars', 'pgm');
     await addTile(page, 'source', 'cam');
     await addTile(page, 'text', 't-l3');
     await expect(cards(page)).toHaveCount(3);
@@ -45,7 +45,7 @@ test.describe('desktop', () => {
 
   test('holding the mouse on a card opens the menu without switching', async ({ page }) => {
     await page.goto('/');
-    await addTile(page, 'source', 'bars');
+    await addTile(page, 'source', 'bars', 'pgm');
     await addTile(page, 'source', 'color');
     await expect(pvwName(page)).toHaveText('พื้นสี 1');
     const box = (await cards(page).nth(0).boundingBox())!;

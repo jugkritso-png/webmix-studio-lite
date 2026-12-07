@@ -31,9 +31,16 @@ async function addImage(page: Page) {
 
 test('graphics land on overlay channels with in / out effects', async ({ page }) => {
   await page.goto('/');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   const bare = await pgmPixel(page, 0.2, 0.8);
+  // a new graphic is made ready, not put on air
   await addTile(page, 'text', 't-l3');
+  await expect(cards(page).nth(1)).toContainText('Overlay 1 · ซ่อนอยู่');
+  await expect(page.locator('.wm-toast')).toContainText('รอที่ Overlay 1');
+  await expect(ovlBtn(page, 1)).toHaveAttribute('aria-pressed', 'false');
+  expect(await pgmPixel(page, 0.2, 0.8)).toEqual(bare);
+  // the operator takes it
+  await ovlBtn(page, 1).click();
   await expect(cards(page).nth(1)).toContainText('Overlay 1 · ออนแอร์');
   await expect(ovlBtn(page, 1)).toHaveAttribute('aria-pressed', 'true');
   await expect(ovlBtn(page, 2)).toHaveClass(/is-empty/);
@@ -71,7 +78,7 @@ test('graphics land on overlay channels with in / out effects', async ({ page })
 
 test('empty overlay button picks a source; a camera becomes a PIP; cue shows on PVW only', async ({ page }) => {
   await page.goto('/');
-  await addTile(page, 'source', 'cam');
+  await addTile(page, 'source', 'cam', 'pgm');
   await addTile(page, 'source', 'bars');
   await expect(pgmName(page)).toHaveText('กล้อง 1');
   const pvwPixel = (fx: number, fy: number) => page.evaluate(([fx, fy]) => {
@@ -92,22 +99,25 @@ test('empty overlay button picks a source; a camera becomes a PIP; cue shows on 
   await expect.poll(() => pgmPixel(page, 0.05, 0.3)).toEqual([191, 191, 191]);
 
   // a lower third cued on PVW: visible in Preview, not on Program
-  await addTile(page, 'text', 't-l3');
-  await ovlBtn(page, 1).click();
-  await expect(ovlBtn(page, 1)).toHaveAttribute('aria-pressed', 'false');
-  await page.waitForTimeout(700); // let the slide-out finish
+  // a new lower third waits cued: visible in Preview, not on Program
   const before = await pgmPixel(page, 0.12, 0.82);
-  await insp(page).locator('[data-act="advanced"]').click();
-  await insp(page).locator('[data-prop="o:cue"]').click();
+  await addTile(page, 'text', 't-l3');
+  await expect(ovlBtn(page, 1)).toHaveAttribute('aria-pressed', 'false');
   await expect(ovlBtn(page, 1)).toHaveClass(/is-cued/);
   await expect.poll(() => pvwPixel(0.12, 0.82)).not.toEqual([5, 7, 10]);
   expect(await pgmPixel(page, 0.12, 0.82)).toEqual(before);
+  // the cue can be switched off in the overlay settings
+  await insp(page).locator('[data-act="advanced"]').click();
+  await insp(page).locator('[data-prop="o:cue"]').click();
+  await expect(ovlBtn(page, 1)).not.toHaveClass(/is-cued/);
+  await expect.poll(() => pvwPixel(0.12, 0.82)).toEqual([5, 7, 10]);
 });
 
 test('chroma key removes the green screen', async ({ page }) => {
   await page.goto('/');
   await addImage(page);
   await expect(cards(page)).toHaveCount(1);
+  await cards(page).first().dblclick(); // waiting on PVW: take it
   await expect.poll(() => pgmPixel(page, 0.1, 0.1)).toEqual([0, 255, 0]);
   await cards(page).first().click();
   await insp(page).locator('[data-act="tab"][data-val="เอฟเฟกต์"]').click();
@@ -120,7 +130,7 @@ test('chroma key removes the green screen', async ({ page }) => {
 
 test('picture-in-picture with crop and border over the program', async ({ page }) => {
   await page.goto('/');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await addImage(page);
   await page.locator('#rail [data-cat="graphic"]').click();
   await page.locator('[data-tile="g-pip"]').click();
@@ -153,8 +163,9 @@ test('countdown timer runs, pauses and resets', async ({ page }) => {
 
 test('scoreboard buttons and title presets', async ({ page }) => {
   await page.goto('/');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await addTile(page, 'graphic', 'g-score');
+  await ovlBtn(page, 1).click(); // ready on Overlay 1: take it
   // nothing sits on top of the pictures: the tally words live under the monitors
   for (const id of ['#mon-pvw', '#mon-pgm']) {
     expect(await page.locator(`${id} > *`).evaluateAll((els) => els.map((e) => e.tagName))).toEqual(['CANVAS']);

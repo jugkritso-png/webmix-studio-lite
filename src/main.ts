@@ -492,20 +492,24 @@ async function addMedia(kind: Kind, label: string, target?: Target, deviceId?: s
 function addSource(s: Source, m: Media | null, target?: Target, overlay = false): void {
   if (m) media.set(s.id, m);
   const ch = overlay ? freeChannel(scene) : -1;
+  // a new source is made ready, not put on air: graphics wait on their overlay channel (shown on PVW),
+  // pictures wait on PVW. Only a drop on the Program monitor takes it straight to air.
+  const toAir = target === 'pgm';
   mutate((sc) => {
     sc.sources.push(s);
     if (overlay) {
-      sc.overlays[ch] = { ...sc.overlays[ch], src: s.id, on: false, fx: s.props.style === 'lower' ? 'slide-left' : 'fade' };
+      sc.overlays[ch] = { ...sc.overlays[ch], src: s.id, on: false, cue: true, fx: s.props.style === 'lower' ? 'slide-left' : 'fade' };
       return;
     }
     if (!isVisual(s.kind)) return;
-    if (target === 'pgm') sc.pgm = s.id;
-    else if (target === 'pvw') sc.pvw = s.id;
-    else if (!sc.pgm) sc.pgm = s.id;
+    if (toAir) sc.pgm = s.id;
     else sc.pvw = s.id;
-  }, { toast: overlay ? `เพิ่ม ${s.name} ที่ Overlay ${ch + 1} แล้ว` : `เพิ่ม ${s.name} แล้ว` });
-  // a new graphic goes on air straight away, unless it was dropped on Preview
-  if (overlay && target !== 'pvw') setOverlay(ch, true);
+  }, {
+    toast: overlay
+      ? toAir ? `เพิ่ม ${s.name} ขึ้นจอที่ Overlay ${ch + 1} แล้ว` : `${s.name} รอที่ Overlay ${ch + 1} · กด ${ch + 1} เพื่อขึ้นจอ`
+      : !isVisual(s.kind) || toAir ? `เพิ่ม ${s.name} แล้ว` : `${s.name} รอที่ PVW · กด CUT เพื่อขึ้นจอ`,
+  });
+  if (overlay && toAir) setOverlay(ch, true);
   select(s.id);
   renderInspector();
   if (dataState.size || s.props.dataUrl) pollData(true);
@@ -1430,6 +1434,8 @@ function applyData(id: string): void {
 let menuFor: string | null = null;
 /** a long press just opened the menu: swallow the click that follows */
 let menuSwallowClick = false;
+/** when a long press opened the card menu: the click from lifting that finger must not close it */
+let menuHeldAt = 0;
 
 function closeCardMenu(): void {
   document.getElementById('card-menu')?.remove();
@@ -1522,6 +1528,7 @@ function openCardMenu(id: string): void {
     timer = window.setTimeout(() => {
       if (!start) return;
       menuSwallowClick = true;
+      menuHeldAt = performance.now();
       navigator.vibrate?.(15);
       openCardMenu(start.id);
       start = null;
@@ -2579,6 +2586,8 @@ document.addEventListener('click', (e) => {
 });
 
 $('#scrim').addEventListener('click', () => {
+  // the sheet slid up under the finger that opened it: that finger's lift is not a tap outside
+  if (menuFor && performance.now() - menuHeldAt < 1000) return;
   closeCardMenu();
   closeSheets();
 });

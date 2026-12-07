@@ -8,7 +8,7 @@ const near = (a: number[], b: number[], tol = 12) => a.every((v, i) => Math.abs(
 
 test('signal inputs: colour bars, slate, clock and black', async ({ page }) => {
   await page.goto('/');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await expect(pgmName(page)).toHaveText('Color Bars');
   // first bar is 75% white
   await expect.poll(() => pgmPixel(page, 0.05, 0.3)).toEqual([191, 191, 191]);
@@ -23,7 +23,7 @@ test('signal inputs: colour bars, slate, clock and black', async ({ page }) => {
 
 test('FTB fades program to black and back', async ({ page }) => {
   await page.goto('/');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await expect.poll(() => pgmPixel(page, 0.05, 0.3)).toEqual([191, 191, 191]);
   await page.keyboard.press('b');
   await expect(page.locator('#chip-ftb')).toBeVisible();
@@ -35,7 +35,7 @@ test('FTB fades program to black and back', async ({ page }) => {
 
 test('DIP goes through black, T-Bar switches by hand', async ({ page }) => {
   await page.goto('/');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await addTile(page, 'source', 'color');
   await page.locator('[data-act="trans"][data-val="dip"]').click();
   await expect(page.locator('#btn-auto')).toContainText('DIP');
@@ -111,7 +111,7 @@ test('single video loop and restart-on-air switches', async ({ page }) => {
 
 test('4K / 60 fps output, snapshot, program window and multiview', async ({ page, context }) => {
   await page.goto('/');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await addTile(page, 'source', 'color');
   await page.locator('#insp [data-act="deselect"]').click();
   await page.locator('#insp [data-prop="g:resolution"][data-val="2160p"]').click();

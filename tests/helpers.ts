@@ -4,10 +4,15 @@ export const pgmName = (page: Page) => page.getByTestId('pgm-name');
 export const pvwName = (page: Page) => page.getByTestId('pvw-name');
 export const cards = (page: Page) => page.locator('#strip .wm-card');
 
-export async function addTile(page: Page, cat: string, tile: string) {
+/**
+ * Add a tile from the gallery. New sources wait on PVW and new graphics wait off air on their
+ * overlay channel; pass `'pgm'` to drop the tile on the Program monitor and take it straight to air.
+ */
+export async function addTile(page: Page, cat: string, tile: string, to?: 'pgm') {
   const rail = page.locator(`#rail [data-cat="${cat}"]`);
   if ((await rail.getAttribute('aria-current')) !== 'true' || !(await page.locator(`[data-tile="${tile}"]`).isVisible())) await rail.click();
-  await page.locator(`[data-tile="${tile}"]`).click();
+  if (to === 'pgm') await page.locator(`[data-tile="${tile}"]`).dragTo(page.locator('#mon-pgm'));
+  else await page.locator(`[data-tile="${tile}"]`).click();
 }
 
 /** Average RGB of a 10×10 patch of the PGM canvas (fractions of width / height). */

@@ -26,7 +26,7 @@ async function openControl(openPage: (o?: object) => Promise<Page>, link: string
 test('a phone runs the switcher: preview, cut, transitions, auto and FTB', async ({ page, openPage }) => {
   test.setTimeout(60_000);
   await page.goto('/?peer=localhost:9000');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await addTile(page, 'source', 'black');
   const ctl = await openControl(openPage, await controlLink(page, 'switcher'));
   await expect(dlg(page).locator('[data-ctl-count="switcher"]')).toHaveText('1');
@@ -103,14 +103,12 @@ test('a tablet runs the sound: faders, mute, master and meters', async ({ page, 
 
 test('a CG operator takes graphics on and off and edits titles live', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await addTile(page, 'text', 't-l3');
   await addTile(page, 'graphic', 'g-badge');
   const ctl = await openControl(openPage, await controlLink(page, 'cg'));
   const l3 = ctl.locator('.ctl-card', { hasText: 'หัวข้อวันนี้' });
-  await expect(l3.locator('[data-cmd="graphic"]')).toHaveText('ON AIR');
-
-  await l3.locator('[data-cmd="graphic"]').click();
+  // new graphics wait off air, ready on their channel
   await expect(l3.locator('[data-cmd="graphic"]')).toHaveText('ขึ้นจอ');
   await expect(page.locator('#ovl-row [data-i="0"]')).toHaveAttribute('aria-pressed', 'false');
 
@@ -127,14 +125,14 @@ test('a CG operator takes graphics on and off and edits titles live', async ({ p
 
   // overlay channel keys
   await ctl.locator('[data-cmd="ovl"][data-ch="1"]').click();
-  await expect(page.locator('#ovl-row [data-i="1"]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#ovl-row [data-i="1"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(ctl.locator('[data-cmd="ovl"][data-ch="2"]')).toBeDisabled();
   await ctl.screenshot({ path: 'docs/screenshots/control-cg.png' });
 });
 
 test('an insert operator cues, takes and plays clips', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   const clip = await makeWebm(page, 1500, 200);
   await page.locator('#rail [data-cat="source"]').click();
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-tile="video"]').click()]);
@@ -163,7 +161,7 @@ test('an insert operator cues, takes and plays clips', async ({ page, openPage }
 
 test('a program monitor shows the Program picture and sound', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   const ctl = await openControl(openPage, await controlLink(page, 'program'), false);
   await expect.poll(() => ctl.evaluate(() => {
     const v = document.querySelector<HTMLVideoElement>('#pgm')!;
@@ -175,7 +173,7 @@ test('a program monitor shows the Program picture and sound', async ({ page, ope
 
 test('each role has its own secret link, and a new link cuts off the old one', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   const sw = await controlLink(page, 'switcher');
 
   // a switcher key does not open the sound page, and a made-up key opens nothing

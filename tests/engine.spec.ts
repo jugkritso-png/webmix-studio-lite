@@ -14,9 +14,9 @@ async function advanced(page: Page) {
 /** start on colour bars, add a graphic and check it changed Program where it should draw */
 async function drawsAt(page: Page, cat: string, tile: string, fx: number, fy: number) {
   await page.goto('/');
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   const bare = await pgmPixel(page, fx, fy);
-  await addTile(page, cat, tile);
+  await addTile(page, cat, tile, 'pgm');
   await expect(cards(page).nth(1)).toContainText('ออนแอร์');
   await expect.poll(() => pgmPixel(page, fx, fy)).not.toEqual(bare);
   return bare;

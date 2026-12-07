@@ -17,7 +17,7 @@ async function addClip(page: Page, buffer: Buffer, name = 'clip.webm') {
 test('a clip waits in Preview, rolls on air and pauses when taken off', async ({ page }) => {
   await page.goto('/');
   const clip = await makeWebm(page, 2500);
-  await addTile(page, 'source', 'bars');
+  await addTile(page, 'source', 'bars', 'pgm');
   await addClip(page, clip);
   await expect(page.getByTestId('pvw-name')).toHaveText('clip.webm');
   // sitting in Preview: paused on its first frame
