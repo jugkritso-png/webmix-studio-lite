@@ -15,6 +15,16 @@ export async function addTile(page: Page, cat: string, tile: string, to?: 'pgm')
   else await page.locator(`[data-tile="${tile}"]`).click();
 }
 
+/** wait until Program shows the colour bars (the first bar is light grey), so pixel reads start from them */
+export async function barsOnAir(page: Page): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    const [r, g, b] = await pgmPixel(page, 0.05, 0.3);
+    if (r === 191 && g === 191 && b === 191) return;
+    await page.waitForTimeout(50);
+  }
+  throw new Error('colour bars never reached Program');
+}
+
 /** Average RGB of a 10×10 patch of the PGM canvas (fractions of width / height). */
 export const pgmPixel = (page: Page, fx = 0.5, fy = 0.5) => page.evaluate(([fx, fy]) => {
   const c = document.querySelector<HTMLCanvasElement>('#cv-pgm')!;

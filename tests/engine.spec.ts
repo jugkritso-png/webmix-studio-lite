@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures';
-import { addTile, cards, pgmPixel } from './helpers';
+import { addTile, barsOnAir, cards, pgmPixel } from './helpers';
 
 test.skip(({ isMobile }) => isMobile, 'desktop-only flow');
 
@@ -15,6 +15,7 @@ async function advanced(page: Page) {
 async function drawsAt(page: Page, cat: string, tile: string, fx: number, fy: number) {
   await page.goto('/');
   await addTile(page, 'source', 'bars', 'pgm');
+  await barsOnAir(page);
   const bare = await pgmPixel(page, fx, fy);
   await addTile(page, cat, tile, 'pgm');
   await expect(cards(page).nth(1)).toContainText('ออนแอร์');

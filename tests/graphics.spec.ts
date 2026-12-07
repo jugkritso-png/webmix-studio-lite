@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures';
-import { addTile, cards, pgmName, pgmPixel } from './helpers';
+import { addTile, barsOnAir, cards, pgmName, pgmPixel } from './helpers';
 
 test.skip(({ isMobile }) => isMobile, 'desktop-only flow');
 
@@ -32,6 +32,7 @@ async function addImage(page: Page) {
 test('graphics land on overlay channels with in / out effects', async ({ page }) => {
   await page.goto('/');
   await addTile(page, 'source', 'bars', 'pgm');
+  await barsOnAir(page);
   const bare = await pgmPixel(page, 0.2, 0.8);
   // a new graphic is made ready, not put on air
   await addTile(page, 'text', 't-l3');
