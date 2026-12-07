@@ -110,6 +110,35 @@ async function boost(call: MediaConnection, kbps: number): Promise<void> {
   }
 }
 
+/**
+ * A page that is closed or loses its network never says goodbye: PeerJS only reports 'close' when
+ * the other side hangs up on purpose. Check the connection itself once a second and close the call
+ * when it has been gone for a few seconds, then tidy up as for a hang-up
+ * (the output count, a phone's card going quiet). Polling, because PeerJS sets up the connection
+ * of an outgoing call later and its state events are not always delivered; a call that never
+ * connects at all (the page was gone before it answered) is closed after `setupMs`.
+ */
+function closeWhenGone(call: MediaConnection, onGone: () => void, graceMs = 5000, setupMs = 15000): void {
+  const born = Date.now();
+  let up = false;
+  let since = 0;
+  const timer = window.setInterval(() => {
+    const st = call.peerConnection?.iceConnectionState;
+    if (st === 'connected' || st === 'completed') up = true;
+    // a call to a page that went away before it answered never gets past 'new'
+    const neverUp = !up && Date.now() - born >= setupMs;
+    const lost = st === 'failed' || st === 'disconnected' || st === 'closed';
+    if (lost) since ||= Date.now();
+    else since = 0;
+    if (neverUp || st === 'failed' || (lost && Date.now() - since >= graceMs)) {
+      window.clearInterval(timer);
+      call.close(); // PeerJS emits 'close' only for a call that had opened, so tidy up directly too
+      onGone();
+    }
+  }, 1000);
+  call.on('close', () => window.clearInterval(timer));
+}
+
 const ID_KEY = 'webmix-lite.studio-id';
 
 export class Studio {
@@ -191,10 +220,12 @@ export class Studio {
       const call = peer.call(conn.peer, this.h.programFeed(), { metadata: { kind: 'program' } });
       this.outputs.set(conn.peer, call);
       void boost(call, 12_000);
-      call.on('close', () => {
+      const gone = () => {
         if (this.outputs.get(conn.peer) === call) this.outputs.delete(conn.peer);
         this.h.onStatus();
-      });
+      };
+      call.on('close', gone);
+      closeWhenGone(call, gone);
       this.h.onStatus();
     };
     conn.on('open', send);
@@ -235,12 +266,14 @@ export class Studio {
       got = true;
       this.h.onStream(caller, stream);
     });
-    call.on('close', () => {
+    const gone = () => {
       if (this.calls.get(caller.clientId) === call) {
         this.calls.delete(caller.clientId);
         this.h.onLeave(caller);
       }
-    });
+    };
+    call.on('close', gone);
+    closeWhenGone(call, gone);
   }
 
   link(kind: RemoteKind, name = ''): string {

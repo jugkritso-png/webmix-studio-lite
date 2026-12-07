@@ -530,14 +530,14 @@ function removeSource(id: string): void {
   }, 8000);
 }
 
-/** let go of a source's live media, audio strip and any guest return feed */
-function free(id: string): void {
+/** let go of a source's live media, audio strip and any guest return feed; end a remote's call unless it is the one coming back */
+function free(id: string, hangUp = true): void {
   const m = media.get(id);
   if (m) releaseStrip(m);
   release(id);
   dropMixMinus(id);
   const s = scene.sources.find((x) => x.id === id);
-  if (s?.kind === 'remote' && s.deviceId) studio?.hangUp(s.deviceId);
+  if (hangUp && s?.kind === 'remote' && s.deviceId) studio?.hangUp(s.deviceId);
 }
 
 /* ================= switching ================= */
@@ -1685,7 +1685,8 @@ function ensureStudio(): Studio {
       const m: Media = { stream, el: videoForStream(stream) };
       if (existing) {
         // the same phone / guest coming back: keep its card, position and settings
-        free(existing.id);
+        // (drop only the old media: hanging up here would end the call that just arrived)
+        free(existing.id, false);
         attachStreamAudio(m, stream, existing.id);
         media.set(existing.id, m);
         if (caller.name && caller.name !== existing.name) {

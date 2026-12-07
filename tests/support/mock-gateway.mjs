@@ -14,6 +14,14 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
     return res.end(JSON.stringify(stats));
   }
+  if (req.url.startsWith('/ice')) {
+    // PeerJS broker + TURN details, as the real gateway hands them to studios
+    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+    return res.end(JSON.stringify({
+      peer: { host: 'localhost', port: 9000, secure: false, path: '/' },
+      turn: { host: 'localhost', port: 3478, username: 'webmix', credential: 'test-only' },
+    }));
+  }
   if (req.url === '/reset') {
     Object.assign(stats, { connections: 0, bytes: 0, starts: [], stops: [], params: null });
     res.writeHead(200, { 'access-control-allow-origin': '*' });
