@@ -129,7 +129,7 @@ export class Studio {
 
   async start(): Promise<void> {
     if (this.peer && !this.peer.destroyed) return;
-    let id = '';
+    let id: string;
     try {
       id = localStorage.getItem(ID_KEY) ?? '';
       if (!id) {

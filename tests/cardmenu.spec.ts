@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { addTile, cards, pgmName, pvwName } from './helpers';
 
 const menu = (page: Page) => page.locator('#card-menu');

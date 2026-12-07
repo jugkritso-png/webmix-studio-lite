@@ -125,6 +125,8 @@ npm run build          # ตรวจ TypeScript แล้ว build ไปที
 npm run check:tokens   # ห้ามมีค่าสีดิบใน src/
 npx playwright install chromium   # ครั้งแรกเท่านั้น
 npm test               # เทสต์ Playwright (เดสก์ท็อป + มือถือ, ใช้กล้องปลอม)
+npm run lint           # ESLint (type-aware): โค้ดที่ไม่ได้ใช้, promise ที่ลืม await
+npm run test:coverage  # เทสต์พร้อมวัด coverage → เปิด coverage/index.html
 npm run build && npx cap sync android && (cd android && ./gradlew assembleDebug)   # APK (ต้องมี Android SDK + JDK 21)
 ```
 

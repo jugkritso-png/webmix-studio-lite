@@ -66,7 +66,7 @@ export function createLivePanel(ctx: LiveContext) {
   let kbps = 0;
   let streamer: Streamer | null = null;
   let error = '';
-  const { esc } = ctx;
+  const esc = (s: string) => ctx.esc(s);
 
   const isOpen = () => !!document.querySelector('#dlg[open] .live-panel');
   const bitrate = () => kbps || KBPS_FOR[ctx.output().height] || 6000;

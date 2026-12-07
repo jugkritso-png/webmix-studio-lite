@@ -61,7 +61,7 @@ const ftb = { target: 0, level: 0 };
 /** T-Bar rests at 0 or 100; the next pull travels to the other end */
 let tbarBase = 0;
 /** overlay channel animations in flight */
-const ovlAnim: ({ start: number; dir: 'in' | 'out' } | null)[] = Array(8).fill(null);
+const ovlAnim: ({ start: number; dir: 'in' | 'out' } | null)[] = Array.from({ length: 8 }, () => null);
 /** rows fetched for sources with a data link */
 const dataState = new Map<string, { rows: string[][]; error: string; at: number; loading: boolean; url: string }>();
 
@@ -234,8 +234,8 @@ function pickFiles(accept: string): Promise<File[]> {
 
 const readDataUrl = (f: File) => new Promise<string>((res, rej) => {
   const r = new FileReader();
-  r.onload = () => res(String(r.result));
-  r.onerror = () => rej(r.error);
+  r.onload = () => res(r.result as string);
+  r.onerror = () => rej(r.error ?? new Error('read failed'));
   r.readAsDataURL(f);
 });
 
@@ -427,7 +427,7 @@ function ensureMedia(s: Source, auto: boolean): void {
 
 async function autoReconnect(s: Source): Promise<void> {
   try {
-    const perm = await navigator.permissions?.query({ name: (s.kind === 'camera' ? 'camera' : 'microphone') as PermissionName });
+    const perm = await navigator.permissions?.query({ name: (s.kind === 'camera' ? 'camera' : 'microphone') });
     if (perm?.state !== 'granted') return;
     const got = await acquire(s.kind, s.deviceId, s.props.res).catch(() => acquire(s.kind, undefined, s.props.res));
     if (got && byId(s.id)) media.set(s.id, got.m);
@@ -439,7 +439,7 @@ async function reconnect(id: string): Promise<void> {
   if (!s) return;
   if (s.kind === 'remote') return openRemote(s.meta === 'แขกทางไกล' ? 'guest' : 'phone', s.name);
   try {
-    const got = await acquire(s.kind, s.deviceId, s.props.res).catch((e) => (s.deviceId ? acquire(s.kind, undefined, s.props.res) : Promise.reject(e)));
+    const got = await acquire(s.kind, s.deviceId, s.props.res).catch((e) => (s.deviceId ? acquire(s.kind, undefined, s.props.res) : Promise.reject(e instanceof Error ? e : new Error(String(e)))));
     if (!got) return;
     free(id);
     media.set(id, got.m);
@@ -2251,7 +2251,7 @@ const actions: Record<string, (el: HTMLElement, e: MouseEvent) => void> = {
     const files = await pickFiles('video/*');
     if (!files.length) return;
     m.list.push(...files.map((f) => ({ url: URL.createObjectURL(f), name: f.name })));
-    void getFiles(id).then((old) => putFiles(id, [...(old ?? []), ...files.map((f) => ({ name: f.name, type: f.type, blob: f as Blob }))]));
+    void getFiles(id).then((old) => putFiles(id, [...(old ?? []), ...files.map((f) => ({ name: f.name, type: f.type, blob: f }))]));
     mutate((sc) => {
       const t = sc.sources.find((x) => x.id === id);
       if (t) t.meta = `${m.list!.length} ไฟล์`;

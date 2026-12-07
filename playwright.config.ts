@@ -4,6 +4,8 @@ const media = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-st
 
 export default defineConfig({
   testDir: 'tests',
+  globalSetup: './tests/support/coverage-setup.ts',
+  globalTeardown: './tests/support/coverage-teardown.ts',
   timeout: 45_000,
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,

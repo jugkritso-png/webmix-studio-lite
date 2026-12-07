@@ -143,7 +143,7 @@ export function defaultProps(): Props {
 }
 
 export function emptyOverlays(): Overlay[] {
-  return Array.from({ length: OVERLAY_COUNT }, () => ({ src: null, on: false, fx: 'fade' as OverlayFx, dur: 400, cue: false }));
+  return Array.from({ length: OVERLAY_COUNT }, () => ({ src: null, on: false, fx: 'fade', dur: 400, cue: false }));
 }
 
 export function defaultScene(): Scene {

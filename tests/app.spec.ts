@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { statSync } from 'node:fs';
 
 const pgmName = (page: Page) => page.getByTestId('pgm-name');

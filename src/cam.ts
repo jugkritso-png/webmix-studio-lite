@@ -20,7 +20,7 @@ type Quality = keyof typeof QUALITY;
 
 const state = {
   name: q.get('name') ?? '',
-  facing: (guest ? 'user' : 'environment') as 'user' | 'environment',
+  facing: (guest ? 'user' : 'environment'),
   quality: 'fhd' as Quality,
   mic: true,
   wanted: false,

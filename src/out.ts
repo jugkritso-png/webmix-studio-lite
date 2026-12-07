@@ -2,7 +2,7 @@
 // Load it in an OBS Browser Source and start OBS's Virtual Camera to use WebMix as a webcam
 // in Zoom / Meet / Teams, or open it on another screen as a clean feed.
 import '../design/tokens.css';
-import type { MediaConnection, Peer as PeerT } from 'peerjs';
+import type { Peer as PeerT } from 'peerjs';
 import { peerOptions, signalFromLocation } from './remote';
 
 const q = new URLSearchParams(location.search);
@@ -21,7 +21,6 @@ style.textContent = `html,body{margin:0;height:100%;background:var(--card-ground
 document.head.append(style);
 
 let peer: PeerT | null = null;
-let call: MediaConnection | null = null;
 let retry = 0;
 
 function say(msg: string): void {
@@ -39,7 +38,6 @@ async function connect(): Promise<void> {
     p.connect(studio, { metadata: { kind: 'output' }, reliable: true });
   });
   p.on('call', (c) => {
-    call = c;
     c.answer();
     c.on('stream', (s) => {
       video.srcObject = s;
@@ -54,7 +52,6 @@ async function connect(): Promise<void> {
 }
 
 function dropped(): void {
-  call = null;
   window.clearTimeout(retry);
   // studios get reloaded and Wi-Fi blinks: keep trying, an OBS source should heal by itself
   retry = window.setTimeout(() => void connect(), 3000);

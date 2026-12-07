@@ -17,7 +17,7 @@ function db(): Promise<IDBDatabase> {
       const req = indexedDB.open(DB, 1);
       req.onupgradeneeded = () => req.result.createObjectStore(STORE);
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onerror = () => reject(req.error ?? new Error('IndexedDB error'));
     });
     // ask the browser not to evict these copies when space runs low
     void navigator.storage?.persist?.().catch(() => false);
@@ -29,7 +29,7 @@ function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<
   return db().then((d) => new Promise<T>((resolve, reject) => {
     const req = fn(d.transaction(STORE, mode).objectStore(STORE));
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB error'));
   }));
 }
 
@@ -45,7 +45,7 @@ export async function putFiles(id: string, files: File[] | StoredFile[]): Promis
 
 export async function getFiles(id: string): Promise<StoredFile[] | null> {
   try {
-    return (await run<StoredFile[] | undefined>('readonly', (s) => s.get(id))) ?? null;
+    return (await run('readonly', (s) => s.get(id) as IDBRequest<StoredFile[] | undefined>)) ?? null;
   } catch {
     return null;
   }
@@ -55,6 +55,6 @@ export async function getFiles(id: string): Promise<StoredFile[] | null> {
 export async function pruneFiles(keep: Set<string>): Promise<void> {
   try {
     const keys = await run<IDBValidKey[]>('readonly', (s) => s.getAllKeys());
-    await Promise.all(keys.filter((k) => !keep.has(String(k))).map((k) => run('readwrite', (s) => s.delete(k))));
+    await Promise.all(keys.filter((k) => !(typeof k === 'string' && keep.has(k))).map((k) => run('readwrite', (s) => s.delete(k))));
   } catch { /* nothing to clean */ }
 }

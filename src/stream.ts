@@ -173,7 +173,7 @@ export class Streamer {
     if (typeof data !== 'string') return;
     let msg: { type?: string; destinations?: { id: string; state: DestState; message?: string; kbps?: number }[]; rx?: number; id?: string; ok?: boolean; message?: string };
     try {
-      msg = JSON.parse(data);
+      msg = JSON.parse(data) as typeof msg;
     } catch {
       return;
     }

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { addTile } from './helpers';
 
 test.skip(({ isMobile }) => isMobile, 'desktop-only flow');
