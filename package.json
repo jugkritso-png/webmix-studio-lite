@@ -24,8 +24,8 @@
     "peer": "1.0.2",
     "typescript": "5.9.3",
     "typescript-eslint": "^8.74.0",
-    "vite": "7.1.12",
-    "ws": "8.18.3"
+    "vite": "7.3.8",
+    "ws": "8.23.1"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
@@ -34,5 +34,8 @@
     "@capacitor/filesystem": "8.1.5",
     "peerjs": "1.5.5",
     "qrcode-generator": "2.0.4"
+  },
+  "overrides": {
+    "tar": "8.1.4"
   }
 }

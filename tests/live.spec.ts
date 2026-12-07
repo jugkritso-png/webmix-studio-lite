@@ -89,7 +89,7 @@ test('checks a stream key without going live, and explains bad settings', async 
   await page.screenshot({ path: 'docs/screenshots/live.png' });
 });
 
-test('phone camera joins by QR link and gets tally', async ({ page, browser }) => {
+test('phone camera joins by QR link and gets tally', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
   await addTile(page, 'source', 'bars');
   await page.locator('[data-tile="phone"]').click();
@@ -99,8 +99,7 @@ test('phone camera joins by QR link and gets tally', async ({ page, browser }) =
   const url = await link.inputValue();
   expect(url).toContain('sig=');
 
-  const phoneCtx = await browser.newContext({ permissions: ['camera', 'microphone'] });
-  const phone = await phoneCtx.newPage();
+  const phone = await openPage({ permissions: ['camera', 'microphone'] });
   await phone.goto(url);
   await phone.locator('#name').fill('กล้องเวที');
   await phone.locator('#go').click();
@@ -118,10 +117,9 @@ test('phone camera joins by QR link and gets tally', async ({ page, browser }) =
   // real pictures arrive from the phone
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLVideoElement>('.media-pool video')].some((v) => v.videoWidth > 0 && (v.srcObject as MediaStream | null)?.getVideoTracks().length))).toBe(true);
   await phone.screenshot({ path: 'docs/screenshots/phone.png' });
-  await phoneCtx.close();
 });
 
-test('remote guest hears and sees the programme back', async ({ page, browser }) => {
+test('remote guest hears and sees the programme back', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
   await addTile(page, 'source', 'bars');
   await page.locator('[data-tile="guest"]').click();
@@ -132,8 +130,7 @@ test('remote guest hears and sees the programme back', async ({ page, browser })
   const url = await link.inputValue();
   expect(url).toContain('name=');
 
-  const guestCtx = await browser.newContext({ permissions: ['camera', 'microphone'] });
-  const guest = await guestCtx.newPage();
+  const guest = await openPage({ permissions: ['camera', 'microphone'] });
   await guest.goto(url);
   await expect(guest.locator('#name')).toHaveValue('คุณสมชาย');
   await guest.locator('#go').click();
@@ -146,10 +143,9 @@ test('remote guest hears and sees the programme back', async ({ page, browser })
     const s = v?.srcObject as MediaStream | null;
     return s ? `${s.getVideoTracks().length}v${s.getAudioTracks().length}a` : '';
   }), { timeout: 15000 }).toBe('1v1a');
-  await guestCtx.close();
 });
 
-test('Program goes out to an output page for an OBS virtual camera', async ({ page, browser }) => {
+test('Program goes out to an output page for an OBS virtual camera', async ({ page, openPage }) => {
   await page.goto('/?peer=localhost:9000');
   await addTile(page, 'source', 'bars');
   await page.locator('#insp [data-act="deselect"]').click();
@@ -158,8 +154,7 @@ test('Program goes out to an output page for an OBS virtual camera', async ({ pa
   await expect(link).toHaveValue(/out\.html\?call=webmix-lite-/, { timeout: 15000 });
   await expect(page.locator('#dlg')).toContainText('Start Virtual Camera');
 
-  const obsCtx = await browser.newContext();
-  const obs = await obsCtx.newPage();
+  const obs = await openPage();
   await obs.goto(await link.inputValue());
   // the output page plays Program: picture plus the master audio track
   await expect.poll(() => obs.evaluate(() => {
@@ -180,5 +175,4 @@ test('Program goes out to an output page for an OBS virtual camera', async ({ pa
     return d[0] > 150 && d[1] > 150 && d[2] > 150;
   }), { timeout: 10000 }).toBe(true);
   await expect(obs.locator('#status')).toBeEmpty();
-  await obsCtx.close();
 });
