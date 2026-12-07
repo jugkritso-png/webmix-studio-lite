@@ -3,7 +3,7 @@
 html, body { height: 100%; }
 body.cam { overflow: hidden; }
 .cam__app { display: flex; flex-direction: column; height: 100dvh; }
-.cam__top { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--panel); border-bottom: 1px solid var(--line); }
+.cam__top { display: flex; align-items: center; gap: var(--space-2); padding: calc(var(--space-2) + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))) var(--space-3) var(--space-2); background: var(--panel); border-bottom: 1px solid var(--line); }
 .cam__top b { font: 700 16px/24px var(--font-sans); }
 .cam__top .grow { flex: 1; }
 .logo__red { fill: var(--pgm); }

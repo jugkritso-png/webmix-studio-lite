@@ -211,6 +211,27 @@ test.describe('desktop', () => {
 test.describe('mobile', () => {
   test.skip(({ isMobile }) => !isMobile, 'mobile-only flow');
 
+  test('the top bar stays clear of the phone status bar (Android app, edge to edge)', async ({ page, openPage }) => {
+    // the Android app reports the status bar height as a safe-area inset; 40px like a real phone
+    // (set once the page is parsed, as Capacitor does: an inline style on <html> set earlier is replaced by the parser)
+    const statusBar = 'document.addEventListener("DOMContentLoaded", () => document.documentElement.style.setProperty("--safe-area-inset-top", "40px"))';
+    await page.addInitScript(statusBar);
+    await page.goto('/');
+    const top = (await page.locator('#top').boundingBox())!;
+    expect(top.y).toBe(0);
+    expect(top.height).toBe(92); // its background fills behind the status bar
+    for (const sel of ['.brand', '[data-act="settings"]', '#btn-controls']) {
+      expect((await page.locator(sel).boundingBox())!.y, sel).toBeGreaterThanOrEqual(40);
+    }
+    // the phone camera and control pages too
+    for (const path of ['/cam.html?call=x', '/ctl.html?call=x&role=switcher&key=k']) {
+      const p = await openPage({ viewport: page.viewportSize()! });
+      await p.addInitScript(statusBar);
+      await p.goto(path);
+      expect((await p.locator('.logo').first().boundingBox())!.y, path).toBeGreaterThanOrEqual(40);
+    }
+  });
+
   test('rail becomes a bottom tab bar with sheets', async ({ page }) => {
     await page.goto('/');
     const vp = page.viewportSize()!;

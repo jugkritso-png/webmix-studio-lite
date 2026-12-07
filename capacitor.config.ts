@@ -10,6 +10,10 @@ const config: CapacitorConfig = {
     backgroundColor: '#090b0f',
   },
   server: { androidScheme: 'https' },
+  plugins: {
+    // the app draws under the status bar and gesture bar; the pages pad themselves with the safe-area insets
+    SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover', style: 'DARK' },
+  },
 };
 
 export default config;

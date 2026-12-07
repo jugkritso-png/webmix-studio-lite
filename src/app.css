@@ -2,6 +2,14 @@
    design/tokens.css and design/components/bundle.css; no raw colour values here. */
 
 *, *::before, *::after { box-sizing: border-box; }
+/* system bars: the Android app draws edge to edge (status bar, camera cut-out, gesture bar),
+   the browser reports how much of the screen they cover (0 everywhere else).
+   Capacitor also injects --safe-area-inset-* for WebViews that do not fill env() yet. */
+:root {
+  --inset-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --inset-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --inset-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+}
 html, body { height: 100%; }
 body { overflow: hidden; }
 button, input { font: inherit; color: inherit; }
@@ -19,10 +27,11 @@ button, input { font: inherit; color: inherit; }
 .app {
   display: grid; height: 100dvh;
   grid-template-columns: var(--rail-width) 300px minmax(0, 1fr) var(--inspector-width);
-  grid-template-rows: 52px minmax(0, 1fr) auto;
+  grid-template-rows: calc(52px + var(--inset-top)) minmax(0, 1fr) auto;
   grid-template-areas: "top top top top" "rail gal stage insp" "rail strip strip insp";
+  padding-left: var(--inset-left); padding-right: var(--inset-right);
 }
-.top { grid-area: top; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
+.top { grid-area: top; display: flex; align-items: center; gap: var(--space-2); padding: var(--inset-top) var(--space-4) 0; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
 .rail { grid-area: rail; width: auto; overflow-y: auto; }
 .gallery { grid-area: gal; background: var(--panel); border-right: 1px solid var(--line); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
 .stage { grid-area: stage; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; min-height: 0; overflow: auto; }
@@ -248,7 +257,7 @@ select.wm-input { padding-right: var(--space-2); cursor: pointer; }
   .gallery { position: fixed; z-index: 30; top: 52px; bottom: 0; left: var(--rail-width); width: 300px; box-shadow: var(--pop); transform: translateX(calc(-100% - var(--rail-width))); visibility: hidden; transition: transform .2s ease, visibility .2s; }
   .gallery-open .gallery { transform: none; visibility: visible; }
   .g-close { display: inline-flex; }
-  .gallery-open .scrim { display: block; position: fixed; inset: 52px 0 0 var(--rail-width); z-index: 20; background: var(--bg); opacity: .5; }
+  .gallery-open .scrim { display: block; position: fixed; inset: calc(52px + var(--inset-top)) 0 0 var(--rail-width); z-index: 20; background: var(--bg); opacity: .5; }
   .brand__name { display: none; }
 }
 
@@ -274,7 +283,7 @@ select.wm-input { padding-right: var(--space-2); cursor: pointer; }
 @media (max-width: 767px) {
   body { overflow: auto; }
   .app { display: flex; flex-direction: column; height: auto; min-height: 100dvh; padding-bottom: calc(64px + 60px + env(safe-area-inset-bottom)); }
-  .top { position: sticky; top: 0; z-index: 25; height: 52px; padding: 0 var(--space-3); flex: none; }
+  .top { position: sticky; top: 0; z-index: 25; height: calc(52px + var(--inset-top)); padding: var(--inset-top) var(--space-3) 0; flex: none; }
   .brand { margin-right: 0; }
   .brand__lite, .chip-res, .chip-audio { display: none; }
   .stage { padding: var(--space-3); gap: var(--space-3); overflow: visible; }
