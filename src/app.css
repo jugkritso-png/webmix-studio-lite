@@ -309,3 +309,6 @@ select.wm-input { padding-right: var(--space-2); cursor: pointer; }
   .menu-open .scrim { display: block; position: fixed; inset: 0; z-index: 55; background: var(--bg); opacity: .5; }
   .dest__on { margin-left: 0; min-height: var(--control-lg); }
 }
+/* control devices dialog */
+#controls .wm-tabs { flex-wrap: wrap; }
+.ctl-count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--pvw-fill); color: var(--on-accent); font: 700 11px/16px var(--font-mono); }

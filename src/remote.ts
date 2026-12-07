@@ -4,6 +4,7 @@
 // Without a Stream Gateway this uses the public PeerJS broker (works on most Wi-Fi; mobile data
 // behind strict NAT needs the TURN server that a gateway provides).
 import type { DataConnection, MediaConnection, Peer as PeerT, PeerOptions } from 'peerjs';
+import { isCmd, isRole, ROLES, type CtlCmd, type CtlState, type Role } from './control';
 import { publicBase } from './native';
 
 export type RemoteKind = 'phone' | 'guest';
@@ -94,6 +95,10 @@ export interface StudioHandlers {
   returnFeed(clientId: string): MediaStream;
   /** Program picture + full master audio for an output page (OBS virtual camera, another screen) */
   programFeed(): MediaStream;
+  /** what a control surface of this role should show now */
+  controlState(role: Role): CtlState;
+  /** a control surface asked for something its role allows */
+  onCommand(role: Role, cmd: CtlCmd): void;
 }
 
 /** keep the Program feed sharp: allow a high bitrate and drop frames rather than resolution */
@@ -140,6 +145,26 @@ function closeWhenGone(call: MediaConnection, onGone: () => void, graceMs = 5000
 }
 
 const ID_KEY = 'webmix-lite.studio-id';
+const KEYS_KEY = 'webmix-lite.control-keys';
+
+const newKey = () => {
+  const b = new Uint8Array(12);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+};
+
+/** one secret per role, kept so control links survive a studio reload; a new one revokes the old link */
+function loadKeys(): Record<Role, string> {
+  let saved: Partial<Record<Role, string>> = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(KEYS_KEY) ?? '{}') as Partial<Record<Role, string>>;
+  } catch { /* private mode or a broken value: start fresh */ }
+  const keys = Object.fromEntries(ROLES.map((r) => [r, typeof saved[r] === 'string' && saved[r] ? saved[r] : newKey()])) as Record<Role, string>;
+  try {
+    localStorage.setItem(KEYS_KEY, JSON.stringify(keys));
+  } catch { /* links last until the page is closed */ }
+  return keys;
+}
 /** how long the studio waits for the matching server before saying it cannot reach it */
 const BROKER_WAIT_MS = 10_000;
 
@@ -154,6 +179,9 @@ export class Studio {
   private outputs = new Map<string, MediaConnection>();
   /** phones / guests the operator removed: their automatic call-backs are turned away */
   private removed = new Set<string>();
+  /** control surfaces by their PeerJS id */
+  private controls = new Map<string, { conn: DataConnection; role: Role }>();
+  private keys = loadKeys();
   private brokerTimer = 0;
   sig: Signal | null;
 
@@ -207,7 +235,9 @@ export class Studio {
       }
     });
     peer.on('connection', (conn) => {
-      if ((conn.metadata as { kind?: string } | undefined)?.kind === 'output') return this.onOutput(peer, conn);
+      const kind = (conn.metadata as { kind?: string } | undefined)?.kind;
+      if (kind === 'output') return this.onOutput(peer, conn);
+      if (kind === 'control') return this.onControl(peer, conn);
       this.conns.set(conn.peer, conn);
       conn.on('open', () => {
         const t = this.tallies.get(conn.peer);
@@ -252,6 +282,72 @@ export class Studio {
       this.outputs.delete(conn.peer);
       this.h.onStatus();
     });
+  }
+
+  /** a control surface: check its role's key, send it the state, run what its role may do */
+  private onControl(peer: PeerT, conn: DataConnection): void {
+    const md = conn.metadata as { role?: unknown; key?: unknown };
+    const role = md.role;
+    if (!isRole(role) || md.key !== this.keys[role]) {
+      conn.on('open', () => {
+        void conn.send({ t: 'denied' });
+        window.setTimeout(() => conn.close(), 500);
+      });
+      return;
+    }
+    this.controls.set(conn.peer, { conn, role });
+    conn.on('open', () => {
+      void conn.send(this.h.controlState(role));
+      this.h.onStatus();
+    });
+    conn.on('data', (d) => {
+      if (isCmd(role, d)) this.h.onCommand(role, d);
+    });
+    conn.on('close', () => {
+      this.controls.delete(conn.peer);
+      this.h.onStatus();
+    });
+    // the program monitor also gets the picture and sound
+    if (role === 'program') this.onOutput(peer, conn);
+  }
+
+  /** send every connected control surface the state for its role */
+  pushControl(): void {
+    for (const { conn, role } of this.controls.values()) if (conn.open) void conn.send(this.h.controlState(role));
+  }
+
+  controlCount(role: Role): number {
+    let n = 0;
+    for (const c of this.controls.values()) if (c.role === role && c.conn.open) n++;
+    return n;
+  }
+
+  get hasControls(): boolean {
+    return this.controls.size > 0;
+  }
+
+  controlLink(role: Role): string {
+    const u = new URL('ctl.html', publicBase());
+    u.searchParams.set('call', this.id);
+    u.searchParams.set('role', role);
+    u.searchParams.set('key', this.keys[role]);
+    if (this.sig) u.searchParams.set('sig', b64url(JSON.stringify(this.sig)));
+    return u.toString();
+  }
+
+  /** make a new link for a role: devices holding the old one are disconnected */
+  revokeControl(role: Role): void {
+    this.keys[role] = newKey();
+    try {
+      localStorage.setItem(KEYS_KEY, JSON.stringify(this.keys));
+    } catch { /* kept for this session */ }
+    for (const [id, c] of this.controls) {
+      if (c.role !== role) continue;
+      if (c.conn.open) void c.conn.send({ t: 'denied' });
+      window.setTimeout(() => c.conn.close(), 300);
+      this.controls.delete(id);
+    }
+    this.h.onStatus();
   }
 
   get outputCount(): number {

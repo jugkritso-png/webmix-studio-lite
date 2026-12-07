@@ -15,6 +15,7 @@ import {
 } from './audio';
 import qrcode from 'qrcode-generator';
 import { createLivePanel } from './livepanel';
+import { ROLE_INFO, ROLES, type CtlCmd, type CtlState, type Role } from './control';
 import { signalFromGateway, signalFromLocation, Studio, type Caller, type RemoteKind } from './remote';
 import type { Platform } from './stream';
 import { Recorder } from './recorder';
@@ -683,8 +684,13 @@ function cutTo(id: string): void {
   const s = byId(id);
   if (!s) return;
   if (isGraphic(id)) return toggleOverlay(id);
+  // TAKE wins over a transition still running: drop it, then put this source on air
+  if (trans) {
+    trans = null;
+    renderTbar();
+    if (scene.pgm === id) return changed(false);
+  }
   if (scene.pgm === id) return;
-  trans = null;
   scene.pvw = id;
   cut();
 }
@@ -838,6 +844,7 @@ function renderTop(): void {
     </div>
     <div class="grow"></div>
     <div class="chips" id="chips"></div>
+    <button class="wm-btn wm-btn--icon wm-btn--ghost" data-act="controls" id="btn-controls" aria-label="อุปกรณ์ควบคุม" title="อุปกรณ์ควบคุม: แยก Switcher, Sound, CG, Insert, Program ไปเครื่องอื่น">${icon('devices')}</button>
     <button class="wm-btn wm-btn--icon wm-btn--ghost" data-act="settings" aria-label="ตั้งค่า" title="ตั้งค่า">${icon('gear')}</button>
     <div class="actions" id="actions">
       <button class="wm-btn" data-act="record" id="btn-rec">${icon('rec')}<span>บันทึก</span></button>
@@ -1675,7 +1682,10 @@ function ensureStudio(): Studio {
     onStatus: () => {
       renderRemoteDialog();
       renderVcamDialog();
+      renderControlsDialog();
     },
+    controlState,
+    onCommand,
     programFeed: () => new MediaStream([...pgmCtx.canvas.captureStream(scene.fps).getVideoTracks(), ...recordAudioTracks()]),
     returnFeed: (clientId) => {
       const video = pgmCtx.canvas.captureStream(30).getVideoTracks();
@@ -1747,6 +1757,212 @@ function openRemote(kind: RemoteKind, name = ''): void {
   remoteName = name;
   ensureStudio();
   renderRemoteDialog(true);
+}
+
+/* ---------- control surfaces: one job of the studio on another device ---------- */
+
+const CLIP_KINDS = new Set(['video', 'playlist', 'audio']);
+const CG_KINDS = new Set(['text', 'timer', 'score']);
+const dbOf = (peak: number) => (Number.isFinite(peak) ? Math.round(peak * 10) / 10 : -120);
+
+function controlState(role: Role): CtlState {
+  const pgm = byId(scene.pgm), pvw = byId(scene.pvw);
+  const st: CtlState = {
+    t: 'state', role, project: scene.projectName, pgmName: pgm?.name ?? '', pvwName: pvw?.name ?? '',
+    live: livePanel.live, rec: !!ui.recorder,
+  };
+  const vis = visuals();
+  if (role === 'switcher' || role === 'insert') {
+    st.sources = vis.map((x, i) => ({
+      id: x.id, name: x.name, kind: x.kind, n: i < 9 ? i + 1 : 0, pgm: scene.pgm === x.id, pvw: scene.pvw === x.id, ch: chOf(x.id), on: ovlOn(x.id),
+    }));
+    st.inTransition = !!trans;
+  }
+  if (role === 'switcher') {
+    st.transition = scene.transition;
+    st.ftb = ftb.target === 1;
+  }
+  if (role === 'switcher' || role === 'cg') {
+    st.overlays = scene.overlays.map((o) => ({ name: byId(o.src)?.name ?? '', on: o.on }));
+  }
+  if (role === 'audio') {
+    st.audio = scene.sources.filter((x) => media.get(x.id)?.strip || x.kind === 'mic' || x.kind === 'audio').map((x) => ({
+      id: x.id, name: x.name, volume: x.props.volume, muted: x.props.muted, db: dbOf(meter(media.get(x.id)?.strip?.analyser).peak),
+    }));
+    st.master = { volume: scene.master, db: dbOf(masterMeter().peak) };
+  }
+  if (role === 'cg') {
+    st.texts = scene.sources.filter((x) => CG_KINDS.has(x.kind) && x.props.style !== 'slate').map((x) => ({
+      id: x.id, name: x.name, kind: x.kind, style: x.props.style, title: x.props.title, sub: x.props.sub, ch: chOf(x.id), on: ovlOn(x.id),
+    }));
+  }
+  if (role === 'insert') {
+    st.clips = scene.sources.filter((x) => CLIP_KINDS.has(x.kind)).map((x) => {
+      const m = media.get(x.id);
+      const el = m?.el instanceof HTMLMediaElement ? m.el : null;
+      return {
+        id: x.id, name: x.name, kind: x.kind, playing: !!el && !el.paused, pos: el?.currentTime ?? 0,
+        dur: el && Number.isFinite(el.duration) ? el.duration : 0, index: m?.index ?? 0, count: m?.list?.length ?? 1,
+        pgm: scene.pgm === x.id, pvw: scene.pvw === x.id,
+      };
+    });
+  }
+  return st;
+}
+
+/** run what a control surface asked for (the role was checked by the studio connection) */
+function onCommand(_role: Role, c: CtlCmd): void {
+  const s = 'id' in c ? byId(c.id) : undefined;
+  if ('id' in c && !s) return;
+  switch (c.t) {
+    case 'pvw':
+      if (s && isVisual(s.kind) && !isGraphic(s.id) && scene.pgm !== s.id) {
+        scene.pvw = s.id;
+        changed(false);
+      }
+      break;
+    case 'take': if (s && isVisual(s.kind)) cutTo(s.id); break;
+    case 'cut': cut(); break;
+    case 'auto': auto(); break;
+    case 'ftb': toggleFtb(); break;
+    case 'transition':
+      if (['mix', 'dip', 'wipe'].includes(c.v)) setProp('g:transition', c.v, false);
+      break;
+    case 'ovl':
+      if (scene.overlays[c.ch]?.src) setOverlay(c.ch, !scene.overlays[c.ch].on);
+      break;
+    case 'graphic':
+      if (!s || !CG_KINDS.has(s.kind)) break;
+      if (chOf(s.id) < 0) assignOverlay(s.id);
+      setOverlay(chOf(s.id), !ovlOn(s.id));
+      break;
+    case 'text':
+      if (s?.kind !== 'text') break;
+      mutate((sc) => {
+        const t = sc.sources.find((x) => x.id === s.id);
+        if (!t) return;
+        t.props.title = String(c.title).slice(0, 200);
+        t.props.sub = String(c.sub).slice(0, 200);
+        if (t.props.title) t.name = t.props.title;
+      }, { coalesce: `ctl-text@${s.id}` });
+      break;
+    case 'volume':
+      mutate((sc) => {
+        const t = sc.sources.find((x) => x.id === s?.id);
+        if (t) t.props.volume = Math.min(1.5, Math.max(0, Number(c.v) || 0));
+      }, { coalesce: `mix@${s?.id}`, silent: true });
+      if (ui.cat === 'audio') renderGalleryExtra();
+      break;
+    case 'mute':
+      mutate((sc) => {
+        const t = sc.sources.find((x) => x.id === s?.id);
+        if (t) t.props.muted = !t.props.muted;
+      });
+      break;
+    case 'master':
+      mutate((sc) => {
+        sc.master = Math.min(1.5, Math.max(0, Number(c.v) || 0));
+      }, { coalesce: 'ctl-master', silent: true });
+      if (ui.cat === 'audio') renderGalleryExtra();
+      break;
+    case 'play':
+    case 'restart':
+    case 'next': {
+      const m = s ? media.get(s.id) : undefined;
+      const el = m?.el;
+      if (!s || !(el instanceof HTMLMediaElement)) break;
+      if (c.t === 'play') {
+        if (el.paused) void el.play().catch(() => undefined);
+        else el.pause();
+      } else if (c.t === 'restart') {
+        el.currentTime = 0;
+        void el.play().catch(() => undefined);
+      } else if (m?.list) playlistGo(s.id, (m.index ?? 0) + 1);
+      if (ui.selected === s.id) renderInspector();
+      break;
+    }
+  }
+  studio?.pushControl();
+}
+
+/** keep control surfaces in step: state changes and meters, five times a second */
+window.setInterval(() => {
+  if (studio?.hasControls) studio.pushControl();
+}, 200);
+
+const CONTROLS_USED = 'webmix-lite.controls-used';
+
+function openControls(): void {
+  // once control surfaces are in use, the studio comes back up for them after a reload
+  try {
+    localStorage.setItem(CONTROLS_USED, '1');
+  } catch { /* only for this session */ }
+  ensureStudio();
+  renderControlsDialog(true);
+}
+
+function controlQr(link: string): string {
+  if (!link) return '<span class="wm-note">รอสักครู่…</span>';
+  const q = qrcode(0, 'M');
+  q.addData(link);
+  q.make();
+  return q.createSvgTag({ cellSize: 3, margin: 2, scalable: true });
+}
+
+let ctlRole: Role = 'switcher';
+
+/** refresh links and counts in place; rebuild only when asked */
+function renderControlsDialog(force = false): void {
+  const box = document.getElementById('controls');
+  if (!force && !box) return;
+  const st = studio;
+  const ready = st?.status === 'ready';
+  const link = ready ? st.controlLink(ctlRole) : '';
+  const status = !st || st.status === 'connecting' ? 'กำลังเตรียมสตูดิโอ…'
+    : !ready ? 'เชื่อมต่อเซิร์ฟเวอร์จับคู่ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'
+      : 'เปิดลิงก์หรือสแกน QR บนอุปกรณ์ที่จะควบคุม แต่ละหน้าที่ใช้ลิงก์ของตัวเอง';
+  const count = (r: Role) => (ready ? st.controlCount(r) : 0);
+  const roleBtns = ROLES.map((r) => `<button type="button" role="tab" data-ctl-role="${r}" aria-selected="${r === ctlRole}">${ROLE_INFO[r].name}${count(r) ? ` <b class="ctl-count" data-ctl-count="${r}">${count(r)}</b>` : ''}</button>`).join('');
+  if (box && !force) {
+    box.querySelector('.wm-tabs')!.innerHTML = roleBtns;
+    const input = box.querySelector<HTMLInputElement>('#ctl-link')!;
+    if (input.value !== link) {
+      input.value = link;
+      box.querySelector('.remote__qr')!.innerHTML = controlQr(link);
+    }
+    (box.querySelector('#ctl-copy') as HTMLButtonElement).disabled = !link;
+    (box.querySelector('#ctl-revoke') as HTMLButtonElement).disabled = !ready;
+    box.querySelector('#ctl-status')!.textContent = status;
+    box.querySelector('#ctl-here')!.textContent = count(ctlRole) ? `เชื่อมต่ออยู่ ${count(ctlRole)} เครื่อง` : 'ยังไม่มีเครื่องเชื่อมต่อ';
+    return;
+  }
+  const body = `<div class="remote" id="controls">
+      <div class="wm-tabs" role="tablist" aria-label="หน้าที่">${roleBtns}</div>
+      <p class="wm-note" id="ctl-what">${ROLE_INFO[ctlRole].what}</p>
+      <div class="remote__qr" aria-label="QR Code ของหน้าที่ ${ROLE_INFO[ctlRole].name}">${controlQr(link)}</div>
+      <div class="key-row"><input class="wm-input" id="ctl-link" readonly value="${esc(link)}" aria-label="ลิงก์ควบคุม ${ROLE_INFO[ctlRole].name}">
+        <button type="button" class="wm-btn" id="ctl-copy" ${link ? '' : 'disabled'}>คัดลอก</button></div>
+      <div class="key-row"><span class="wm-chip" id="ctl-here">${count(ctlRole) ? `เชื่อมต่ออยู่ ${count(ctlRole)} เครื่อง` : 'ยังไม่มีเครื่องเชื่อมต่อ'}</span>
+        <button type="button" class="wm-btn wm-btn--sm" id="ctl-revoke" ${ready ? '' : 'disabled'}>${icon('refresh')}สร้างลิงก์ใหม่</button></div>
+      <p class="wm-help" id="ctl-status">${status}</p>
+      <p class="wm-note">ใครมีลิงก์ก็ควบคุมหน้าที่นั้นได้ ส่งให้เฉพาะทีมงาน · กด "สร้างลิงก์ใหม่" เพื่อตัดเครื่องที่ถือลิงก์เดิม</p>
+    </div>`;
+  const d = openDialog('อุปกรณ์ควบคุม', body, '<button class="wm-btn" value="close">ปิด</button>');
+  d.querySelector('.wm-tabs')!.addEventListener('click', (e) => {
+    const r = (e.target as Element).closest<HTMLElement>('[data-ctl-role]')?.dataset.ctlRole as Role | undefined;
+    if (!r || r === ctlRole) return;
+    ctlRole = r;
+    renderControlsDialog(true);
+  });
+  d.querySelector('#ctl-copy')?.addEventListener('click', () => {
+    const v = (d.querySelector('#ctl-link') as HTMLInputElement).value;
+    void navigator.clipboard?.writeText(v).then(() => toast('คัดลอกลิงก์แล้ว'), () => toast('คัดลอกไม่ได้ กดค้างที่ลิงก์เพื่อคัดลอกเอง'));
+  });
+  d.querySelector('#ctl-revoke')?.addEventListener('click', () => {
+    studio?.revokeControl(ctlRole);
+    renderControlsDialog(true);
+    toast(`สร้างลิงก์ ${ROLE_INFO[ctlRole].name} ใหม่แล้ว เครื่องที่ใช้ลิงก์เดิมถูกตัดออก`);
+  });
 }
 
 /* ---------- Program as a virtual camera (via an OBS Browser Source) ---------- */
@@ -2072,6 +2288,7 @@ const actions: Record<string, (el: HTMLElement, e: MouseEvent) => void> = {
   undo,
   redo,
   settings: openSettings,
+  controls: openControls,
   record: () => void toggleRecord(),
   live: () => openLive(),
   cut,
@@ -2547,7 +2764,11 @@ if (scene.sinkId) void setOutputDevice(scene.sinkId);
 void pruneFiles(new Set(scene.sources.map((s) => s.id)));
 // restored clips build their audio before any click; wake the audio engine on the first one
 document.addEventListener('pointerdown', () => ensureAudio(), { once: true, capture: true });
-if (scene.sources.some((s) => s.kind === 'remote')) ensureStudio();
+let controlsUsed = false;
+try {
+  controlsUsed = localStorage.getItem(CONTROLS_USED) === '1';
+} catch { /* private mode */ }
+if (controlsUsed || scene.sources.some((s) => s.kind === 'remote')) ensureStudio();
 void onBack(() => {
   if (dlg().open) {
     dlg().close();
