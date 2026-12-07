@@ -30,8 +30,20 @@ jobs:
       - run: npx cap sync android
       - name: Android SDK platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
-      # Optional: a release key kept in repository secrets keeps the same signature across builds.
-      # Without it the APK is signed with this runner's debug key (installable, but updates need a reinstall).
+      # Without a release key the APK is signed with the debug key. Keep that key in the Actions cache
+      # (never in the repo) so every build has the same signature and installs over the previous one.
+      - name: Same debug key for every build
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+      - name: Make the debug key once
+        run: |
+          [ -f ~/.android/debug.keystore ] && exit 0
+          mkdir -p ~/.android
+          keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null
+      # Optional: a release key kept in repository secrets replaces the debug key (survives cache eviction).
       - name: Release key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

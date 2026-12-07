@@ -4,4 +4,7 @@
     <string name="title_activity_main">WebMix Lite</string>
     <string name="package_name">io.github.jugkritsopng.webmixlite</string>
     <string name="custom_url_scheme">io.github.jugkritsopng.webmixlite</string>
+    <string name="live_channel">WebMix ทำงานเบื้องหลัง</string>
+    <string name="live_title">WebMix Lite กำลังทำงาน</string>
+    <string name="live_text">กล้อง ไมค์ การบันทึก และไลฟ์ยังทำงานเมื่อสลับไปแอปอื่น แตะเพื่อกลับมา</string>
 </resources>

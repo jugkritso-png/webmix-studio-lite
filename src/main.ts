@@ -2222,8 +2222,8 @@ function frame(now: number): void {
   followAir();
   paintWindows(pgmCtx.canvas, pvwCtx.canvas, scene, now);
 
-  // live thumbnails at ~30 fps (15 fps once there are many cards)
-  if (now - lastThumb > (thumbs.size > 8 ? 66 : 33)) {
+  // live thumbnails at ~30 fps (15 fps once there are many cards); nobody sees them while hidden
+  if (!document.hidden && now - lastThumb > (thumbs.size > 8 ? 66 : 33)) {
     lastThumb = now;
     document.querySelectorAll<HTMLCanvasElement>('#strip canvas[data-thumb]').forEach((cv) => {
       const s = byId(cv.dataset.thumb!);
@@ -2239,7 +2239,7 @@ function frame(now: number): void {
       }
     });
   }
-  paintMeters(now);
+  if (!document.hidden) paintMeters(now);
   if (now - lastPoll > 1000) {
     lastPoll = now;
     pollData();
@@ -2259,8 +2259,66 @@ function frame(now: number): void {
     const t = document.getElementById('rec-time');
     if (t) t.textContent = fmtTime(now - ui.recorder.started);
   }
-  requestAnimationFrame(frame);
+  schedule();
 }
+
+/*
+ * The frame loop. On screen it follows the display (requestAnimationFrame). Hidden — another app in
+ * front on Android, a minimised window — the browser stops animation frames, but Program must keep
+ * going out to the recording, the live stream and the control surfaces, so a worker's timer
+ * (not throttled like the page's own) drives it at the output frame rate instead.
+ */
+let rafPending = false;
+let ticker: Worker | null = null;
+
+function schedule(): void {
+  if (document.hidden) return startTicker();
+  stopTicker();
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame((now) => {
+    rafPending = false;
+    frame(now);
+  });
+}
+
+function startTicker(): void {
+  if (ticker) return;
+  try {
+    const src = 'let t=0;onmessage=(e)=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    ticker = new Worker(url);
+    URL.revokeObjectURL(url);
+    ticker.onmessage = () => {
+      if (document.hidden) frame(performance.now());
+    };
+    ticker.postMessage(Math.round(1000 / scene.fps));
+  } catch {
+    // no workers: fall back to the page's own timer (throttled, but better than stopping)
+    const t = window.setInterval(() => (document.hidden ? frame(performance.now()) : window.clearInterval(t)), Math.round(1000 / scene.fps));
+  }
+}
+
+function stopTicker(): void {
+  if (!ticker) return;
+  ticker.postMessage(0);
+  ticker.terminate();
+  ticker = null;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return startTicker();
+  schedule();
+  // back in front: a camera or microphone the system took away meanwhile is opened again
+  for (const s of scene.sources) {
+    if (s.kind !== 'camera' && s.kind !== 'mic') continue;
+    const tracks = media.get(s.id)?.stream?.getTracks() ?? [];
+    if (tracks.length && tracks.every((t) => t.readyState === 'ended')) {
+      free(s.id);
+      void autoReconnect(s);
+    }
+  }
+});
 
 /* ================= events ================= */
 
@@ -2798,7 +2856,7 @@ window.addEventListener('beforeunload', (e) => {
 });
 void refreshDevices();
 navigator.mediaDevices?.addEventListener?.('devicechange', () => void refreshDevices());
-requestAnimationFrame(frame);
+schedule();
 
 // small read-only handle for diagnostics and end-to-end tests
 Object.defineProperty(window, '__webmix', {
