@@ -28,6 +28,33 @@ test('the studio takes its broker and TURN details from the gateway', async ({ p
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await link.inputValue());
 });
 
+for (const [label, gateway] of [
+  ['a wrong token', 'ws://localhost:8090/?token=nope'],
+  ['no PeerJS / TURN on the gateway', 'ws://localhost:8090/?token=no-relay'],
+  ['an unreachable secure gateway', 'wss://localhost:8091/?token=test-token'],
+]) {
+  test(`with ${label} the studio keeps its own matching server`, async ({ page }) => {
+    await page.addInitScript((g) => sessionStorage.setItem('webmix-lite.gateway', g), gateway);
+    await page.goto('/?peer=localhost:9000');
+    await addTile(page, 'source', 'bars');
+    await page.locator('[data-tile="phone"]').click();
+    const link = dlg(page).locator('#remote-link');
+    await expect(link).toHaveValue(/sig=/, { timeout: 15000 });
+    await page.waitForTimeout(1000); // the gateway answer has come back by now
+    const sig = decodeSig(await link.inputValue());
+    expect(sig).toMatchObject({ h: 'localhost', p: 9000, s: 0 });
+    expect(sig).not.toHaveProperty('th');
+  });
+}
+
+test('a matching server that does not answer is reported, not left spinning', async ({ page }) => {
+  await page.goto('/?peer=localhost:9009');
+  await addTile(page, 'source', 'bars');
+  await page.locator('[data-tile="phone"]').click();
+  await expect(dlg(page).locator('#remote-status')).toContainText('เชื่อมต่อเซิร์ฟเวอร์จับคู่ไม่ได้', { timeout: 15000 });
+  await expect(dlg(page).locator('#remote-link')).toHaveValue('');
+});
+
 test('a blocked PeerJS says so instead of spinning', async ({ page }) => {
   await page.route(/\/assets\/bundler-.*\.js$/, (r) => r.abort());
   await page.goto('/?peer=localhost:9000');
@@ -80,9 +107,16 @@ test('phones hang up, output pages leave, and removed cards end the call', async
   await cards(page).nth(1).click();
   await page.locator('#insp [data-act="delete"]').click();
   await expect(cards(page)).toHaveCount(1);
-  // the media is kept 8 s for undo, then let go and the call closed
-  await page.waitForTimeout(8500);
+  // the media is kept 8 s for undo; then the call ends and the phone is told it was removed
+  await expect(phone.locator('#status')).toContainText('สตูดิโอนำกล้องนี้ออกจากรายการแล้ว', { timeout: 15000 });
+  await expect(phone.locator('#go')).toContainText('เชื่อมต่อ');
+  // it does not call back by itself
+  await page.waitForTimeout(5000);
   await expect(cards(page)).toHaveCount(1);
+  // the person can still choose to come back
+  await phone.locator('#go').click();
+  await expect(cards(page)).toHaveCount(2, { timeout: 20000 });
+  await expect(cards(page).nth(1)).toContainText('กล้องหลัง');
 
   // an output page joins and leaves; the studio keeps count
   await cards(page).first().click();

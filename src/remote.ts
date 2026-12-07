@@ -140,6 +140,8 @@ function closeWhenGone(call: MediaConnection, onGone: () => void, graceMs = 5000
 }
 
 const ID_KEY = 'webmix-lite.studio-id';
+/** how long the studio waits for the matching server before saying it cannot reach it */
+const BROKER_WAIT_MS = 10_000;
 
 export class Studio {
   peer: PeerT | null = null;
@@ -150,6 +152,9 @@ export class Studio {
   private tallies = new Map<string, Tally>();
   /** output pages receiving Program, by their PeerJS id */
   private outputs = new Map<string, MediaConnection>();
+  /** phones / guests the operator removed: their automatic call-backs are turned away */
+  private removed = new Set<string>();
+  private brokerTimer = 0;
   sig: Signal | null;
 
   constructor(private h: StudioHandlers, sig: Signal | null) {
@@ -179,16 +184,16 @@ export class Studio {
     }
     const peer = new Peer(id, peerOptions(this.sig));
     this.peer = peer;
-    this.status = 'connecting';
-    this.h.onStatus();
+    this.connecting();
     peer.on('open', (openId) => {
+      window.clearTimeout(this.brokerTimer);
       this.id = openId;
       this.status = 'ready';
       this.h.onStatus();
     });
     peer.on('disconnected', () => {
-      this.status = 'connecting';
-      this.h.onStatus();
+      // keep saying "cannot reach" while it is down; keep trying in the background
+      if (this.status !== 'offline') this.connecting();
       window.setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 2000);
     });
     peer.on('error', (err: { type: string }) => {
@@ -211,6 +216,19 @@ export class Studio {
       conn.on('close', () => this.conns.delete(conn.peer));
     });
     peer.on('call', (call) => this.onCall(call));
+  }
+
+  /** waiting for the matching server; if it does not answer in time, say so instead of spinning */
+  private connecting(): void {
+    this.status = 'connecting';
+    this.h.onStatus();
+    window.clearTimeout(this.brokerTimer);
+    this.brokerTimer = window.setTimeout(() => {
+      // 'open', a new peer and destroy() all clear this timer, so only the status needs checking
+      if (this.status !== 'connecting') return;
+      this.status = 'offline';
+      this.h.onStatus();
+    }, BROKER_WAIT_MS);
   }
 
   /** an output page asked for Program: call it back with the picture and the master audio */
@@ -249,13 +267,19 @@ export class Studio {
   }
 
   private onCall(call: MediaConnection): void {
-    const md = (call.metadata ?? {}) as { kind?: string; name?: string; clientId?: string };
+    const md = (call.metadata ?? {}) as { kind?: string; name?: string; clientId?: string; retry?: boolean };
     const caller: Caller = {
       peerId: call.peer,
       clientId: String(md.clientId || call.peer).slice(0, 64),
       kind: md.kind === 'guest' ? 'guest' : 'phone',
       name: String(md.name || '').slice(0, 40),
     };
+    if (this.removed.has(caller.clientId)) {
+      // an automatic call-back from a camera the operator removed: turn it away;
+      // the person pressing Connect again is a deliberate rejoin
+      if (md.retry) return void call.close();
+      this.removed.delete(caller.clientId);
+    }
     this.calls.get(caller.clientId)?.close();
     this.calls.set(caller.clientId, call);
     if (caller.kind === 'guest') call.answer(this.h.returnFeed(caller.clientId));
@@ -296,11 +320,18 @@ export class Studio {
     if (conn?.open) void conn.send({ type: 'tally', state });
   }
 
-  hangUp(clientId: string): void {
-    this.calls.get(clientId)?.close();
+  /** the operator removed a phone / guest: end its call and tell it to stop calling back */
+  remove(clientId: string): void {
+    this.removed.add(clientId);
+    const call = this.calls.get(clientId);
+    if (!call) return;
+    const conn = this.conns.get(call.peer);
+    if (conn?.open) void conn.send({ type: 'removed' });
+    call.close();
   }
 
   destroy(): void {
+    window.clearTimeout(this.brokerTimer);
     this.peer?.destroy();
     this.peer = null;
     this.status = 'offline';

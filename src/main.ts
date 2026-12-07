@@ -525,19 +525,22 @@ function removeSource(id: string): void {
   if (ui.selected === id) ui.selected = null;
   renderInspector();
   // keep the live media around while undo is likely, then let it go
-  window.setTimeout(() => {
-    if (!byId(id)) free(id);
-  }, 8000);
+  window.setTimeout(() => retire(s), 8000);
 }
 
-/** let go of a source's live media, audio strip and any guest return feed; end a remote's call unless it is the one coming back */
-function free(id: string, hangUp = true): void {
+/** let go of a source's live media, audio strip and any guest return feed */
+function free(id: string): void {
   const m = media.get(id);
   if (m) releaseStrip(m);
   release(id);
   dropMixMinus(id);
-  const s = scene.sources.find((x) => x.id === id);
-  if (hangUp && s?.kind === 'remote' && s.deviceId) studio?.hangUp(s.deviceId);
+}
+
+/** a source left the show for good: free it, and end a phone's / guest's call and its call-backs */
+function retire(s: Source): void {
+  if (byId(s.id)) return; // brought back with undo
+  free(s.id);
+  if (s.kind === 'remote' && s.deviceId) studio?.remove(s.deviceId);
 }
 
 /* ================= switching ================= */
@@ -1686,7 +1689,7 @@ function ensureStudio(): Studio {
       if (existing) {
         // the same phone / guest coming back: keep its card, position and settings
         // (drop only the old media: hanging up here would end the call that just arrived)
-        free(existing.id, false);
+        free(existing.id);
         attachStreamAudio(m, stream, existing.id);
         media.set(existing.id, m);
         if (caller.name && caller.name !== existing.name) {
@@ -1861,7 +1864,7 @@ function openSettings(): void {
   $('#clear-scene', dlg()).addEventListener('click', () => {
     dlg().close();
     if (!scene.sources.length) return toast('ฉากว่างอยู่แล้ว');
-    const ids = scene.sources.map((s) => s.id);
+    const gone = [...scene.sources];
     mutate((sc) => {
       sc.sources = [];
       sc.pgm = null;
@@ -1869,7 +1872,7 @@ function openSettings(): void {
     }, { toast: 'ล้างฉากแล้ว' });
     ui.selected = null;
     renderInspector();
-    window.setTimeout(() => ids.forEach((id) => !byId(id) && free(id)), 8000);
+    window.setTimeout(() => gone.forEach(retire), 8000);
   });
 }
 

@@ -108,7 +108,8 @@ async function openCamera(): Promise<void> {
   stream = next;
 }
 
-async function connect(): Promise<void> {
+/** auto: a retry after the line dropped, not the person pressing Connect */
+async function connect(auto = false): Promise<void> {
   state.wanted = true;
   say('กำลังเปิดกล้อง…');
   try {
@@ -127,10 +128,16 @@ async function connect(): Promise<void> {
   const p = new Peer(peerOptions(sig));
   peer = p;
   p.on('open', () => {
-    const metadata = { kind: guest ? 'guest' : 'phone', name: state.name, clientId };
+    const metadata = { kind: guest ? 'guest' : 'phone', name: state.name, clientId, retry: auto };
     conn = p.connect(studio, { metadata, reliable: true });
     conn.on('data', (d) => {
       const msg = d as { type?: string; state?: Tally };
+      if (msg.type === 'removed') {
+        // the operator took this camera out of the show: stop calling back until the person chooses to
+        hangUp();
+        say('สตูดิโอนำกล้องนี้ออกจากรายการแล้ว กดเชื่อมต่อเพื่อกลับเข้าไปใหม่', true);
+        return;
+      }
       if (msg.type === 'tally' && msg.state) {
         state.tally = msg.state;
         const stage = document.getElementById('stage');
@@ -174,7 +181,7 @@ function dropped(): void {
   // keep trying while the person still wants to be connected (studio reloads, Wi-Fi blips)
   window.clearTimeout(retry);
   say('สายหลุด กำลังเชื่อมต่อใหม่…', true);
-  retry = window.setTimeout(() => state.wanted && void connect(), 3000);
+  retry = window.setTimeout(() => state.wanted && void connect(true), 3000);
 }
 
 function hangUp(): void {

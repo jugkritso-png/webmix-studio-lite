@@ -16,7 +16,13 @@ const server = http.createServer((req, res) => {
   }
   if (req.url.startsWith('/ice')) {
     // PeerJS broker + TURN details, as the real gateway hands them to studios
+    const token = new URL(req.url, 'http://localhost').searchParams.get('token');
+    if (token !== TOKEN && token !== 'no-relay') {
+      res.writeHead(401, { 'access-control-allow-origin': '*' });
+      return res.end('invalid token');
+    }
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+    if (token === 'no-relay') return res.end('{}'); // a gateway without PeerJS / TURN configured
     return res.end(JSON.stringify({
       peer: { host: 'localhost', port: 9000, secure: false, path: '/' },
       turn: { host: 'localhost', port: 3478, username: 'webmix', credential: 'test-only' },
